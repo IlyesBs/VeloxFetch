@@ -209,13 +209,19 @@ for (const kind of installers) {
 }
 if (made.length === 0) die(`no installer found in ${BUNDLE}: did the tauri build run?`);
 
+// `--release-files-only` (the Build workflow): only what is published on the release page. No extension zips (the owner makes
+// them on their own computer and uploads them to the stores) and no portable copy for Linux.
+const releaseFilesOnly = process.argv.includes("--release-files-only");
+
 // 2. portable: the programs (+ the compressed video tools when the build packed them: the first start unpacks them,
 // offline), kept together (the app looks beside itself). No extension folder: like the installed app, it gets the
 // extension from the Chrome Web Store and Firefox Add-ons (Settings > Browser).
 const VIDEO_TOOLS = path.join(ROOT, process.env.CARGO_TARGET_DIR ?? "target", "video-tools");
 const videoTools = (top) => (fs.existsSync(path.join(VIDEO_TOOLS, "video-tools.json")) ? tree(VIDEO_TOOLS, `${top}/video-tools`) : []);
 const portableName = os === "windows" ? "VeloxFetch-portable.zip" : `VeloxFetch-portable-${os}-${arch}.zip`;
-if (os === "macos") {
+if (releaseFilesOnly && os === "linux") {
+  console.log("no portable copy for Linux (--release-files-only)");
+} else if (os === "macos") {
   const appDir = path.join(BUNDLE, "macos");
   const app = fs.existsSync(appDir) ? fs.readdirSync(appDir).find((n) => n.endsWith(".app")) : undefined;
   if (!app) die(`no .app in ${appDir}`);
@@ -234,9 +240,11 @@ if (os === "macos") {
 }
 
 // 3. the extension on its own (manifest.json at the top, as the stores and "Load unpacked" expect)
-writeZip(path.join(REL, "VeloxFetch-extension-chromium.zip"), tree(path.join(EXT, "chrome"), ""));
-writeZip(path.join(REL, "VeloxFetch-extension-chrome-store.zip"), tree(path.join(EXT, "chrome-store"), ""));
-writeZip(path.join(REL, "VeloxFetch-extension-firefox.zip"), tree(path.join(EXT, "firefox"), ""));
+if (!releaseFilesOnly) {
+  writeZip(path.join(REL, "VeloxFetch-extension-chromium.zip"), tree(path.join(EXT, "chrome"), ""));
+  writeZip(path.join(REL, "VeloxFetch-extension-chrome-store.zip"), tree(path.join(EXT, "chrome-store"), ""));
+  writeZip(path.join(REL, "VeloxFetch-extension-firefox.zip"), tree(path.join(EXT, "firefox"), ""));
+}
 
 // 4. checksums over everything shipped (two spaces: the format sha256sum -c / shasum -c read)
 const shipped = fs.readdirSync(REL).filter((n) => SHIPPED.test(n)).sort();

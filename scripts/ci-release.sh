@@ -19,13 +19,14 @@ version="$(sed -n 's/^version = "\([^"]*\)"$/\1/p' Cargo.toml | head -1)"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "no x.y.z version in Cargo.toml"
 tag="v$version"
 
-# The files users download, the same five as v2.0.1: "<name in the build>|<name on the release>".
+# The files users download, the same five as v2.0.1: "<name in the build>|<name on the release>". The release's names say
+# the system first, so that nobody takes the other system's file.
 FILES=(
-  "VeloxFetch_${version}_x64-setup.exe|VeloxFetch_${version}_x64-setup.exe"
-  "VeloxFetch-portable.zip|VeloxFetch-windows-portable.zip"
-  "VeloxFetch_${version}_amd64.deb|VeloxFetch_${version}_amd64.deb"
-  "VeloxFetch-${version}-1.x86_64.rpm|VeloxFetch-${version}-1.x86_64.rpm"
-  "VeloxFetch_${version}_amd64.AppImage|VeloxFetch_${version}_amd64.AppImage"
+  "VeloxFetch_${version}_x64-setup.exe|VeloxFetch-${version}-Windows-Setup.exe"
+  "VeloxFetch-portable.zip|VeloxFetch-${version}-Windows-Portable.zip"
+  "VeloxFetch_${version}_amd64.deb|VeloxFetch-${version}-Linux-Ubuntu-Debian.deb"
+  "VeloxFetch-${version}-1.x86_64.rpm|VeloxFetch-${version}-Linux-Fedora-openSUSE.rpm"
+  "VeloxFetch_${version}_amd64.AppImage|VeloxFetch-${version}-Linux-Any.AppImage"
 )
 
 # Refuses a version that is published, or whose tag names another commit.
@@ -74,7 +75,19 @@ publish() {
   esac
   notes="$(mktemp)"
   if [ -n "${RELEASE_NOTES:-}" ]; then printf "What's New in This Release\n\n%s\n\n" "$RELEASE_NOTES" > "$notes"; fi
-  printf 'Thank you for using VeloxFetch!\n' >> "$notes"
+  cat >> "$notes" <<EOF
+### Which file do I need?
+
+| Your computer | Download |
+|---|---|
+| **Windows** 10 or 11 | \`VeloxFetch-${version}-Windows-Setup.exe\` |
+| **Windows**, without installing | \`VeloxFetch-${version}-Windows-Portable.zip\` |
+| **Linux:** Ubuntu, Debian, Mint | \`VeloxFetch-${version}-Linux-Ubuntu-Debian.deb\` |
+| **Linux:** Fedora, openSUSE | \`VeloxFetch-${version}-Linux-Fedora-openSUSE.rpm\` |
+| **Linux:** any other | \`VeloxFetch-${version}-Linux-Any.AppImage\` |
+
+Thank you for using VeloxFetch!
+EOF
   # The list of what changed since the last release is written by GitHub, under these notes.
   gh release create "$tag" "$dir"/* --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
     --title "VeloxFetch $tag" --notes-file "$notes" --generate-notes

@@ -14,12 +14,12 @@ const skip = process.platform !== "linux" && "the workflow publishes from Linux"
 const SHA = "a".repeat(40);
 
 const BUILT = {
-  "VeloxFetch-windows-x64-main": [`VeloxFetch_${V}_x64-setup.exe`, "VeloxFetch-portable.zip", "VeloxFetch-extension-chromium.zip"],
-  "VeloxFetch-linux-x64-main": [`VeloxFetch_${V}_amd64.deb`, `VeloxFetch-${V}-1.x86_64.rpm`, `VeloxFetch_${V}_amd64.AppImage`, "VeloxFetch-portable-linux-x64.zip", "VeloxFetch-extension-chromium.zip"],
+  "VeloxFetch-windows-x64-main": [`VeloxFetch_${V}_x64-setup.exe`, "VeloxFetch-portable.zip"],
+  "VeloxFetch-linux-x64-main": [`VeloxFetch_${V}_amd64.deb`, `VeloxFetch-${V}-1.x86_64.rpm`, `VeloxFetch_${V}_amd64.AppImage`],
 };
 const RELEASED = [
-  "VeloxFetch-windows-portable.zip", `VeloxFetch-${V}-1.x86_64.rpm`, `VeloxFetch_${V}_amd64.AppImage`,
-  `VeloxFetch_${V}_amd64.deb`, `VeloxFetch_${V}_x64-setup.exe`,
+  `VeloxFetch-${V}-Windows-Setup.exe`, `VeloxFetch-${V}-Windows-Portable.zip`, `VeloxFetch-${V}-Linux-Ubuntu-Debian.deb`,
+  `VeloxFetch-${V}-Linux-Fedora-openSUSE.rpm`, `VeloxFetch-${V}-Linux-Any.AppImage`,
 ].sort();
 
 function setup(t) {
@@ -76,6 +76,8 @@ test("the release holds every system's package, the same five files as v2.0.1", 
   const r = s.run(["collect", s.artifacts, s.out]);
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(fs.readdirSync(s.out).sort(), RELEASED);
+  // Each is the right system's file.
+  for (const n of RELEASED) assert.match(fs.readFileSync(path.join(s.out, n), "utf8"), n.includes("Windows") ? /^VeloxFetch-windows-x64-main / : /^VeloxFetch-linux-x64-main /, n);
 });
 
 test("a missing system or a damaged file: no release", { skip }, (t) => {
@@ -98,6 +100,7 @@ test("filled as a draft, checked, then made public as the latest", { skip }, (t)
   const notes = fs.readFileSync(`${s.log}.notes`, "utf8");
   assert.ok(notes.includes("\nNew: `$(touch hacked)` & more\n"), "the typed text is text, never a command");
   assert.ok(!fs.existsSync(path.join(ROOT, "hacked")));
+  for (const n of RELEASED) assert.ok(notes.includes(`\`${n}\``), `the table names ${n}`);
 });
 
 test("an incomplete draft is never made public; only the workflow's own leftover draft is replaced", { skip }, (t) => {
