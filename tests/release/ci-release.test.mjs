@@ -1,0 +1,113 @@
+// scripts/ci-release.sh (the Build workflow's publishing step) against a stand-in `gh` and `git`: nothing reaches GitHub.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+const V = fs.readFileSync(path.join(ROOT, "Cargo.toml"), "utf8").match(/^version = "([^"]+)"/m)[1];
+const skip = process.platform !== "linux" && "the workflow publishes from Linux";
+const SHA = "a".repeat(40);
+
+const BUILT = {
+  "VeloxFetch-windows-x64-main": [`VeloxFetch_${V}_x64-setup.exe`, "VeloxFetch-portable.zip", "VeloxFetch-extension-chromium.zip"],
+  "VeloxFetch-linux-x64-main": [`VeloxFetch_${V}_amd64.deb`, `VeloxFetch-${V}-1.x86_64.rpm`, `VeloxFetch_${V}_amd64.AppImage`, "VeloxFetch-portable-linux-x64.zip", "VeloxFetch-extension-chromium.zip"],
+};
+const RELEASED = [
+  "VeloxFetch-windows-portable.zip", `VeloxFetch-${V}-1.x86_64.rpm`, `VeloxFetch_${V}_amd64.AppImage`,
+  `VeloxFetch_${V}_amd64.deb`, `VeloxFetch_${V}_x64-setup.exe`,
+].sort();
+
+function setup(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "velox-ci-release-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const [system, names] of Object.entries(BUILT)) {
+    const d = path.join(dir, "artifacts", system);
+    fs.mkdirSync(d, { recursive: true });
+    const sums = names.map((n) => {
+      const body = `${system} ${n}`;
+      fs.writeFileSync(path.join(d, n), body);
+      return `${crypto.createHash("sha256").update(body).digest("hex")}  ${n}\n`;
+    });
+    fs.writeFileSync(path.join(d, "SHA256SUMS.txt"), sums.join(""));
+  }
+  const bin = path.join(dir, "bin");
+  fs.mkdirSync(bin);
+  // The stand-in answers from variables and writes down every call.
+  fs.writeFileSync(path.join(bin, "gh"), `#!/usr/bin/env bash
+printf '%s\\n' "$*" >> "$LOG"
+case "$1 $2" in
+  "api "*) case "$FAKE" in published) exit 0 ;; down) echo "gh: HTTP 500" >&2; exit 1 ;; *) echo "gh: Not Found (HTTP 404)" >&2; exit 1 ;; esac ;;
+  "release view") case "$*" in *isDraft*) [ -n "$DRAFT_BY" ] && echo "$DRAFT_BY" || exit 1 ;; *) (cd "$OUT" && stat -c '%n %s' -- * | { [ "$FAKE" = short ] && tail -n +2 || cat; }) ;; esac ;;
+  "release create") while [ $# -gt 0 ]; do [ "$1" = --notes-file ] && cp "$2" "$LOG.notes"; shift; done ;;
+esac
+exit 0
+`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, "git"), `#!/usr/bin/env bash\n[ -z "$TAG_SHA" ] || printf '%s\\trefs/tags/v${V}\\n' "$TAG_SHA"\n`, { mode: 0o755 });
+  const log = path.join(dir, "log");
+  const out = path.join(dir, "out");
+  const run = (args, env = {}) => spawnSync("bash", [path.join(ROOT, "scripts", "ci-release.sh"), ...args], {
+    encoding: "utf8",
+    env: { PATH: `${bin}:${process.env.PATH}`, HOME: dir, LOG: log, OUT: out, FAKE: "", DRAFT_BY: "", TAG_SHA: "", GITHUB_REPOSITORY: "o/r", GITHUB_SHA: SHA, ...env },
+  });
+  const calls = () => (fs.existsSync(log) ? fs.readFileSync(log, "utf8") : "");
+  return { dir, out, run, calls, log, artifacts: path.join(dir, "artifacts") };
+}
+
+test("a version not published yet may be built; a published one, a taken tag or no answer stops the run", { skip }, (t) => {
+  const s = setup(t);
+  const ok = s.run(["check"]);
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.equal(ok.stdout.trim(), V);
+  assert.equal(s.run(["check"], { TAG_SHA: SHA }).status, 0, "the tag of this very commit");
+  for (const [env, why] of [[{ FAKE: "published" }, /already published/], [{ TAG_SHA: "b".repeat(40) }, /another commit/], [{ FAKE: "down" }, /could not ask GitHub/]]) {
+    const r = s.run(["check"], env);
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, why);
+  }
+});
+
+test("the release holds every system's package, the same five files as v2.0.1", { skip }, (t) => {
+  const s = setup(t);
+  const r = s.run(["collect", s.artifacts, s.out]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(fs.readdirSync(s.out).sort(), RELEASED);
+});
+
+test("a missing system or a damaged file: no release", { skip }, (t) => {
+  const s = setup(t);
+  fs.appendFileSync(path.join(s.artifacts, "VeloxFetch-linux-x64-main", `VeloxFetch_${V}_amd64.deb`), "x");
+  assert.match(s.run(["collect", s.artifacts, s.out]).stderr, /damaged/);
+  const s2 = setup(t);
+  fs.rmSync(path.join(s2.artifacts, "VeloxFetch-windows-x64-main"), { recursive: true });
+  assert.match(s2.run(["collect", s2.artifacts, s2.out]).stderr, /setup\.exe was not built/);
+});
+
+test("filled as a draft, checked, then made public as the latest", { skip }, (t) => {
+  const s = setup(t);
+  s.run(["collect", s.artifacts, s.out]);
+  const r = s.run(["publish", s.out], { RELEASE_NOTES: "New: `$(touch hacked)` & more" });
+  assert.equal(r.status, 0, r.stderr);
+  const calls = s.calls();
+  assert.match(calls, new RegExp(`release create v${V} .*--draft --target ${SHA} .*--generate-notes`));
+  assert.ok(calls.indexOf("release create") < calls.indexOf("--draft=false --latest"));
+  const notes = fs.readFileSync(`${s.log}.notes`, "utf8");
+  assert.ok(notes.includes("\nNew: `$(touch hacked)` & more\n"), "the typed text is text, never a command");
+  assert.ok(!fs.existsSync(path.join(ROOT, "hacked")));
+});
+
+test("an incomplete draft is never made public; only the workflow's own leftover draft is replaced", { skip }, (t) => {
+  const s = setup(t);
+  s.run(["collect", s.artifacts, s.out]);
+  const short = s.run(["publish", s.out], { FAKE: "short" });
+  assert.notEqual(short.status, 0);
+  assert.doesNotMatch(s.calls(), /--draft=false/);
+  assert.match(s.run(["publish", s.out], { DRAFT_BY: "someone" }).stderr, /made by someone/);
+  assert.doesNotMatch(s.calls(), /release delete/);
+  assert.equal(s.run(["publish", s.out], { DRAFT_BY: "github-actions[bot]" }).status, 0);
+  assert.match(s.calls(), /release delete/);
+});
