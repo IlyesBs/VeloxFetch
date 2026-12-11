@@ -2,6 +2,7 @@
 // The update signing key and the signed update manifest (Phase 19, docs/auto-update.md).
 //
 //   node scripts/update-key.mjs generate [--out <file>]       make the key pair (asks a passphrase twice)
+//   node scripts/update-key.mjs trust [--key <file>]          add an existing key's public half (asks the passphrase)
 //   node scripts/update-key.mjs manifest --version <x.y.z> [--dir <folder>]...   write <first dir>/latest.json
 //   node scripts/update-key.mjs sign [--key <file>] [--manifest <file>]   write latest.json.sig (asks the passphrase)
 //   node scripts/update-key.mjs verify [--manifest <file>]    check the signature and every listed file
@@ -202,6 +203,21 @@ async function generate(a) {
   console.log("Now copy the private key file to two offline drives, then delete it from this computer when you do not sign.");
 }
 
+/** Add the public half of a key made earlier to the keys the app trusts. The passphrase proves the key can still sign. */
+async function trust(a) {
+  const keyFile = path.resolve(one(a, "key", DEFAULT_KEY));
+  if (!fs.existsSync(keyFile)) fail(`${keyFile} is not there: make a key with "generate"`);
+  const doc = JSON.parse(fs.readFileSync(keyFile, "utf8"));
+  if (readTrustedKeys().has(doc.keyId)) return console.log(`key ${doc.keyId} is already in ${path.relative(ROOT, KEYS_FILE)}`);
+  const der = decryptSecret(doc, await askHidden(`Passphrase of update key ${doc.keyId}: `));
+  const pub = rawPublic(crypto.createPublicKey(crypto.createPrivateKey({ key: der, format: "der", type: "pkcs8" })));
+  der.fill(0);
+  if (keyId(pub) !== doc.keyId) fail("the key file's id does not match its key");
+  const existing = fs.existsSync(KEYS_FILE) ? fs.readFileSync(KEYS_FILE, "utf8") : "";
+  fs.writeFileSync(KEYS_FILE, `${existing.trim() ? existing.replace(/\s*$/, "\n") : ""}# key ${doc.keyId}\n${KEY_PREFIX} ${pub.toString("hex")}\n`);
+  console.log(`Public key ${doc.keyId} added to ${path.relative(ROOT, KEYS_FILE)}: commit that file.`);
+}
+
 function collect(dirs, version) {
   const found = new Map();
   for (const dir of dirs) {
@@ -290,9 +306,9 @@ const a = args(process.argv.slice(2));
 const cmd = a._[0];
 // Another trusted-keys file (the tests use a throwaway one; a public file, never a secret).
 if (a.keys) KEYS_FILE = path.resolve(one(a, "keys"));
-const run = { generate, manifest, sign, verify }[cmd];
+const run = { generate, trust, manifest, sign, verify }[cmd];
 if (!run) {
-  console.log("usage: node scripts/update-key.mjs generate|manifest|sign|verify  (see docs/auto-update.md)");
+  console.log("usage: node scripts/update-key.mjs generate|trust|manifest|sign|verify  (see docs/auto-update.md)");
   process.exit(cmd ? 1 : 0);
 }
 await run(a);
