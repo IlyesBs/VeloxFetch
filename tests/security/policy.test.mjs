@@ -1198,3 +1198,17 @@ test("download indicator: reads the list, opens a download's details, moves and 
   const desk = withoutTestModules(read("crates", "download-manager", "src", "manager", "desktop.rs"));
   assert.match(desk, /fn parse_place\(text: &str\) -> Option<\(i32, i32\)>/);
 });
+
+test("files left to the browser: the main window only, plain file endings only, and only the automatic take-over follows it", () => {
+  const leave = read("crates", "download-manager", "src", "manager", "leave.rs");
+  assert.match(leave, /!e\.bytes\(\)\.all\(\|b\| b\.is_ascii_alphanumeric\(\)\)/, "never a pattern or a path");
+  assert.match(leave, /MAX_EXTENSIONS: usize = 50/);
+  const api = read("crates", "download-manager", "src", "api.rs");
+  assert.match(api, /#\[serde\(rename_all = "camelCase", deny_unknown_fields\)\]\s*\npub struct LeaveToBrowser/);
+  const bridge = read("apps", "desktop", "src-tauri", "src", "bridge.rs");
+  assert.match(bridge, /req\.source == Source::Intercept && req\.media\.is_none\(\) && self\.manager\.left_to_browser/);
+  for (const w of ["prompt-window", "indicator-window", "settings-window", "download-window"]) {
+    assert.doesNotMatch(read("apps", "desktop", "src-tauri", "capabilities", `${w}.json`), /set-leave-to-browser/);
+  }
+  assert.match(read("apps", "desktop", "src-tauri", "capabilities", "main-window.json"), /"allow-set-leave-to-browser"/);
+});

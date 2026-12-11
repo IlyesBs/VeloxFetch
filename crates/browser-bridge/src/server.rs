@@ -45,6 +45,11 @@ pub trait Handler: Send + Sync + 'static {
     fn video_bar(&self) -> bool {
         true
     }
+    /// The downloads the user leaves to the browser (told to the extension with each ping):
+    /// `{ "extensions": ["jpg"], "types": ["image/"] }`.
+    fn leave(&self) -> Value {
+        serde_json::json!({ "extensions": [], "types": [] })
+    }
     fn download(&self, req: DownloadRequest, caller: Caller) -> BoxFuture<'_, Result<DownloadAccepted, HandlerError>>;
     /// An allowed extension reached the app (after the handshake): it is installed and working.
     fn contacted(&self, _caller: &Caller) {}
@@ -179,6 +184,7 @@ async fn connection<H: Handler>(mut s: BoxStream, token: &Token, handler: &H, cf
                     "version": handler.app_version(),
                     "protocol": PROTOCOL_VERSION,
                     "videoBar": handler.video_bar(),
+                    "leave": handler.leave(),
                 })),
                 Ok(Message::Download(d)) => match handler.download(d, caller.clone()).await {
                     Ok(a) => Reply::ok(serde_json::json!({ "id": a.id, "filename": a.filename })),

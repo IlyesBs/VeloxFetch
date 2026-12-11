@@ -1134,6 +1134,35 @@ pub struct FolderNameDto {
     pub remembered_available: bool,
 }
 
+/// A group of files the user can leave to the browser.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LeaveGroup {
+    Video,
+    Audio,
+    Image,
+    Document,
+    Archive,
+    Program,
+    Torrent,
+}
+
+/// Downloads VeloxFetch does not take over from the browser: whole groups, and file endings (`iso`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LeaveToBrowser {
+    pub groups: Vec<LeaveGroup>,
+    pub extensions: Vec<String>,
+}
+
+/// [`LeaveToBrowser`] as the extension follows it: file endings, and content types (or their start, `image/`) for a
+/// file whose name has no ending.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct LeaveRules {
+    pub extensions: Vec<String>,
+    pub types: Vec<String>,
+}
+
 /// Where downloads go and how they are sorted.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]

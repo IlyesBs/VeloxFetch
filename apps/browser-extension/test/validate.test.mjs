@@ -129,3 +129,48 @@ test("the browser's reasons for not reaching the helper are told apart (Chromium
   assert.equal(V.hostErrorCode(undefined), "host_failed");
   assert.match(V.describeError("host_failed"), /Open VeloxFetch/);
 });
+
+test("files left to the browser: by the name's ending, or the type of a name without one", () => {
+  const rules = V.cleanLeave({ extensions: ["jpg", "torrent", "iso"], types: ["image/", "application/x-bittorrent"] });
+  const left = (f) => V.isLeft(f, rules);
+  for (const f of [
+    { filename: "Photo.JPG" }, { filename: "a.b.torrent" }, { url: "https://a.test/x/cd.iso?token=1" },
+    { filename: "photo", mime: "image/webp" }, { filename: "file", mime: "application/x-bittorrent; x=1" },
+  ]) assert.ok(left(f), JSON.stringify(f));
+  for (const f of [
+    { filename: "setup.exe", mime: "image/png" }, { filename: "jpg" }, { filename: ".jpg" }, { filename: "a.jpg.zip" }, { filename: "a." },
+    { filename: "x", mime: "application/x-bittorrent2" }, { filename: "x" }, { url: "https://a.test/" }, {},
+  ]) assert.ok(!left(f), JSON.stringify(f));
+  assert.ok(!V.isLeft({ filename: "a.jpg" }, V.cleanLeave(undefined)), "no rule: nothing is left");
+});
+
+test("the rules from the app are checked: no patterns, nothing endless", () => {
+  assert.deepEqual(V.cleanLeave({ extensions: ["zip", "*", "a/b", "ZIP", 5, null, "x".repeat(13)], types: ["image/", "image", "a b/c", {}] }), { extensions: ["zip"], types: ["image/"] });
+  for (const bad of [null, undefined, 5, "zip", [], { extensions: "zip" }]) assert.deepEqual(V.cleanLeave(bad), { extensions: [], types: [] });
+  assert.equal(V.cleanLeave({ extensions: Array.from({ length: 900 }, (_, i) => `a${i}`) }).extensions.length, 500);
+});
+
+test("Shift held: only our own script in a web page may say so", () => {
+  const page = { id: "abc", url: "https://a.test/page", tab: { id: 3 }, frameId: 4 };
+  assert.deepEqual(V.browserKeyMessage({ type: "key:browser" }, page, "abc"), {});
+  assert.deepEqual(V.browserKeyMessage({ type: "key:browser", url: "https://a.test/f.zip#x" }, page, "abc"), { url: "https://a.test/f.zip" });
+  assert.deepEqual(V.browserKeyMessage({ type: "key:browser", url: "javascript:1" }, page, "abc"), {}, "an odd link is dropped");
+  for (const [m, s] of [
+    [{ type: "key:browser" }, { ...page, id: "other" }], [{ type: "key:browser" }, { ...page, tab: undefined }],
+    [{ type: "key:browser", extra: 1 }, page], [{ type: "key:other" }, page], [null, page], [{ type: "key:browser" }, null],
+  ]) assert.equal(V.browserKeyMessage(m, s, "abc"), null);
+});
+
+test("Shift held: the clicked link's download stays, for a minute; anything else only for ten seconds", () => {
+  let marks = V.noteKey([], { url: "https://a.test/f.zip" }, 1000);
+  assert.equal(V.keyFor(marks, { url: "https://a.test/f.zip", finalUrl: "https://cdn.test/9" }, 50000), 0, "its link, a slow server");
+  assert.equal(V.keyFor(marks, { url: "https://a.test/f.zip" }, 62000), -1, "forgotten after a minute");
+  assert.equal(V.keyFor(marks, { url: "https://b.test/other" }, 9000), 0, "a link that led elsewhere");
+  assert.equal(V.keyFor(marks, { url: "https://b.test/other" }, 12000), -1, "a later download is taken over as usual");
+  assert.equal(V.keyFor(marks, { url: "https://a.test/f.zip" }, 500), -1, "the clock went back");
+  marks = V.noteKey(marks, {}, 5000);
+  assert.equal(V.keyFor(marks, { url: "https://a.test/f.zip" }, 6000), 0, "the clicked link before the latest click");
+  assert.equal(V.keyFor(marks, { url: "https://b.test/x" }, 6000), 1);
+  for (let i = 0; i < 40; i++) marks = V.noteKey(marks, {}, 6000 + i);
+  assert.equal(marks.length, 10);
+});

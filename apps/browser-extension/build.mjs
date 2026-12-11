@@ -16,7 +16,7 @@ rmSync(dist, { recursive: true, force: true });
 for (const target of ["chrome", "chrome-store", "firefox"]) {
   const out = join(dist, target);
   mkdirSync(out, { recursive: true });
-  for (const f of ["background.js", "videobar.js", "popup.html", "popup.js", "popup.css", "lib", "icons"]) {
+  for (const f of ["background.js", "videobar.js", "browserkey.js", "popup.html", "popup.js", "popup.css", "lib", "icons"]) {
     cpSync(join(src, f), join(out, f), { recursive: true });
   }
   const manifest = JSON.parse(readFileSync(join(src, `manifest.${target === "firefox" ? "firefox" : "chrome"}.json`), "utf8"));

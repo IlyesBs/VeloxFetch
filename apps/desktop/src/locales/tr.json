@@ -945,6 +945,13 @@
   "br.confirm": "Tarayıcıdan bir indirme başlamadan önce bana sor (dosyanın ayrıntılarını Başlat / İptal ile gösterir)",
   "br.bar": "Tarayıcıdaki videoların üstünde bir <b>Videoyu indir</b> çubuğu göster (kaliteyi VeloxFetch'te seçersiniz)",
   "br.barDelay": "Tarayıcı bir değişikliği bir dakika içinde ya da uzantının penceresini açtığınızda hemen alır.",
+  "leave.title": "Bu dosyaları tarayıcıya bırak",
+  "leave.hint": "VeloxFetch her tür dosyayı indirir. Yalnızca tarayıcıda kalmasını istediklerinizi işaretleyin: VeloxFetch bunlara karışmaz. Sağ tıklayarak veya video çubuğuyla bilerek gönderdikleriniz yine VeloxFetch'e gelir.",
+  "leave.torrent": "Torrent dosyaları",
+  "leave.more": "Uzantısına göre diğer dosya türleri",
+  "leave.save": "Kaydet",
+  "leave.saved": "Kaydedildi. Tarayıcı bir dakika içinde buna uyar.",
+  "leave.shift": "Yalnızca bir indirme için: bağlantıya tıklarken <b>Shift</b> tuşunu basılı tutun, dosyayı tarayıcı indirir (tarayıcı uzantısının 2.1.0 veya daha yeni sürümü gerekir).",
   "br.stConnected": "VeloxFetch {browser} ile bağlandı ve onu uzantılar sayfasında açtı.",
   "br.stConnectedOpenYourself": "VeloxFetch {browser} ile bağlandı. Tarayıcıyı kendiniz açıp uzantılar sayfasına gidin.",
   "br.stFirefox": "<b>Geçici eklenti yükle…</b> düğmesine tıklayın ve aşağıdaki klasörde <b>manifest.json</b> dosyasını seçin. (Firefox geçici eklentileri kapanınca unutur.)",
@@ -1639,6 +1646,8 @@
   "msg.too_many_videos": "çok fazla video",
   "msg.a_video_was_chosen_twice": "bir video iki kez seçildi",
   "msg.unknown_video": "bilinmeyen video",
+  "msg.a_file_type_is_letters_and_digits_only_like_iso": "dosya türü yalnızca harf ve rakamlardan oluşur, örneğin iso veya srt",
+  "msg.too_many_file_types_50_at_most": "çok fazla dosya türü: en fazla 50",
   "msg.this_video_cannot_be_downloaded_private_members_": "bu video indirilemez (özel, yalnızca üyelere açık veya canlı)",
   "msg.unknown_quality": "bilinmeyen kalite"
 }

@@ -93,6 +93,7 @@ async fn ping_and_download_round_trip_with_the_caller_identity() {
     let result = pong.result.unwrap();
     assert_eq!(result["version"], "9.9.9");
     assert_eq!(result["videoBar"], true, "the ping tells the extension whether to show the video bar");
+    assert_eq!(result["leave"], json!({ "extensions": [], "types": [] }), "and which downloads stay with the browser");
 
     let mut v = dl("https://example.com/a.zip");
     v["filename"] = json!("a.zip");

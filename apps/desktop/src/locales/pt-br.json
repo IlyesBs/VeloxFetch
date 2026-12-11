@@ -945,6 +945,13 @@
   "br.confirm": "Perguntar antes de um download do navegador começar (mostra os detalhes do arquivo com Iniciar / Cancelar)",
   "br.bar": "Mostrar uma barra <b>Baixar vídeo</b> sobre os vídeos no navegador (você escolhe a qualidade no VeloxFetch)",
   "br.barDelay": "O navegador percebe a mudança em até um minuto, ou na hora quando você abre a janela da extensão.",
+  "leave.title": "Deixar estes arquivos com o navegador",
+  "leave.hint": "O VeloxFetch baixa todos os tipos de arquivo. Marque só o que o navegador deve manter: nesses casos o VeloxFetch não interfere. O que você envia de propósito, com o botão direito ou pela barra de vídeo, continua indo para o VeloxFetch.",
+  "leave.torrent": "Arquivos torrent",
+  "leave.more": "Outros tipos de arquivo, pela extensão",
+  "leave.save": "Salvar",
+  "leave.saved": "Salvo. O navegador passa a seguir isso em até um minuto.",
+  "leave.shift": "Para um único download: segure <b>Shift</b> ao clicar no link e o navegador o baixa (requer a extensão do navegador 2.1.0 ou mais recente).",
   "br.stConnected": "O VeloxFetch está conectado ao {browser} e o abriu na página de extensões.",
   "br.stConnectedOpenYourself": "O VeloxFetch está conectado ao {browser}. Abra o navegador e vá até a página de extensões dele.",
   "br.stFirefox": "Clique em <b>Carregar extensão temporária…</b> e escolha <b>manifest.json</b> na pasta abaixo. (O Firefox esquece as extensões temporárias quando fecha.)",
@@ -1639,6 +1646,8 @@
   "msg.too_many_videos": "vídeos demais",
   "msg.a_video_was_chosen_twice": "um vídeo foi escolhido duas vezes",
   "msg.unknown_video": "vídeo desconhecido",
+  "msg.a_file_type_is_letters_and_digits_only_like_iso": "um tipo de arquivo só tem letras e números, como iso ou srt",
+  "msg.too_many_file_types_50_at_most": "tipos de arquivo demais: no máximo 50",
   "msg.this_video_cannot_be_downloaded_private_members_": "este vídeo não pode ser baixado (privado, só para membros ou ao vivo)",
   "msg.unknown_quality": "qualidade desconhecida"
 }

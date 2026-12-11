@@ -282,3 +282,50 @@ async fn without_a_sign_in_the_protected_download_fails_asking_for_one() {
         "the card and details offer Sign in"
     );
 }
+
+/// The user leaves pictures, torrent files and `.iso` to the browser: the extension is told every ending, and a
+/// download it takes over anyway is recognised by its name, else by its link.
+#[tokio::test]
+async fn files_left_to_the_browser_are_spelled_out_recognised_and_kept_over_a_restart() {
+    use download_manager::{LeaveGroup, LeaveToBrowser};
+    let base = std::env::temp_dir().join(format!("velox-leave-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    let config = || ManagerConfig::new(base.join("state").join("velox.db"), base.join("downloads"));
+    let m = DownloadManager::new(config()).await.unwrap();
+    assert_eq!(m.leave_to_browser(), LeaveToBrowser::default(), "nothing unless the user chose it");
+    assert!(!m.left_to_browser("https://a.test/photo.jpg", None));
+    assert!(m.leave_rules().extensions.is_empty() && m.leave_rules().types.is_empty());
+
+    let wish = |groups: &[LeaveGroup], extensions: &[&str]| LeaveToBrowser {
+        groups: groups.to_vec(),
+        extensions: extensions.iter().map(|e| (*e).to_string()).collect(),
+    };
+    let saved =
+        m.set_leave_to_browser(wish(&[LeaveGroup::Torrent, LeaveGroup::Image, LeaveGroup::Image], &[".ISO", "iso", "srt"])).await.unwrap();
+    assert_eq!(saved, wish(&[LeaveGroup::Image, LeaveGroup::Torrent], &["iso", "srt"]), "cleaned, without repeats");
+    let rules = m.leave_rules();
+    for e in ["jpg", "png", "torrent", "iso", "srt"] {
+        assert!(rules.extensions.iter().any(|x| x == e), "{e}");
+    }
+    assert!(!rules.extensions.iter().any(|x| x == "zip"));
+    assert_eq!(rules.types, ["application/x-bittorrent", "image/"]);
+
+    assert!(m.left_to_browser("https://a.test/get?id=1", Some("Photo.JPG")));
+    assert!(m.left_to_browser("https://a.test/x/film.torrent?key=1", None));
+    assert!(!m.left_to_browser("https://a.test/photo.jpg", Some("setup.exe")), "the browser's name decides");
+    assert!(!m.left_to_browser("https://a.test/", None) && !m.left_to_browser("not a link", None));
+
+    // A mistake changes nothing.
+    for bad in ["*", "a/b", "", "tar.gz"] {
+        assert!(m.set_leave_to_browser(wish(&[], &[bad])).await.is_err(), "{bad}");
+    }
+    let many: Vec<String> = (0..51).map(|i| format!("x{i}")).collect();
+    assert!(m.set_leave_to_browser(LeaveToBrowser { groups: vec![], extensions: many }).await.is_err());
+    assert_eq!(m.leave_to_browser(), saved);
+
+    m.shutdown().await;
+    let m2 = DownloadManager::new(config()).await.unwrap();
+    assert_eq!(m2.leave_to_browser(), saved);
+    assert_eq!(m2.set_leave_to_browser(LeaveToBrowser::default()).await.unwrap(), LeaveToBrowser::default());
+    assert!(!m2.left_to_browser("https://a.test/photo.jpg", None));
+}

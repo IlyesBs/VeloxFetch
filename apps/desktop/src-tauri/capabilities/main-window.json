@@ -96,6 +96,7 @@
     "allow-fetch-video-tools",
     "allow-answer-video-tools-update",
     "allow-set-video-bar",
+    "allow-set-leave-to-browser",
     "allow-window-control",
     "allow-show-download-details",
     "allow-get-update-status",

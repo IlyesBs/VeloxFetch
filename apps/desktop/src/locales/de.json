@@ -945,6 +945,13 @@
   "br.confirm": "Mich fragen, bevor ein Download aus dem Browser startet (zeigt die Details der Datei mit Starten / Abbrechen)",
   "br.bar": "Eine Leiste <b>Video herunterladen</b> über Videos im Browser anzeigen (die Qualität wählen Sie in VeloxFetch)",
   "br.barDelay": "Der Browser übernimmt eine Änderung innerhalb einer Minute oder sofort, wenn Sie das Fenster der Erweiterung öffnen.",
+  "leave.title": "Diese Dateien dem Browser überlassen",
+  "leave.hint": "VeloxFetch lädt alle Dateiarten herunter. Haken Sie nur an, was der Browser behalten soll: Dann greift VeloxFetch nicht ein. Was Sie bewusst senden, per Rechtsklick oder über die Videoleiste, kommt weiterhin zu VeloxFetch.",
+  "leave.torrent": "Torrent-Dateien",
+  "leave.more": "Weitere Dateitypen nach ihrer Endung",
+  "leave.save": "Speichern",
+  "leave.saved": "Gespeichert. Der Browser richtet sich innerhalb einer Minute danach.",
+  "leave.shift": "Nur für einen Download: Halten Sie beim Klick auf den Link die <b>Umschalttaste</b> gedrückt, dann lädt ihn der Browser herunter (Browser-Erweiterung ab Version 2.1.0).",
   "br.stConnected": "VeloxFetch ist mit {browser} verbunden und hat ihn auf seiner Erweiterungsseite geöffnet.",
   "br.stConnectedOpenYourself": "VeloxFetch ist mit {browser} verbunden. Öffnen Sie den Browser selbst und gehen Sie zu seiner Erweiterungsseite.",
   "br.stFirefox": "Klicken Sie auf <b>Temporäres Add-on laden…</b> und wählen Sie <b>manifest.json</b> im Ordner unten. (Firefox vergisst temporäre Add-ons beim Schließen.)",
@@ -1639,6 +1646,8 @@
   "msg.too_many_videos": "zu viele Videos",
   "msg.a_video_was_chosen_twice": "ein Video wurde zweimal gewählt",
   "msg.unknown_video": "unbekanntes Video",
+  "msg.a_file_type_is_letters_and_digits_only_like_iso": "ein Dateityp besteht nur aus Buchstaben und Ziffern, etwa iso oder srt",
+  "msg.too_many_file_types_50_at_most": "zu viele Dateitypen: höchstens 50",
   "msg.this_video_cannot_be_downloaded_private_members_": "dieses Video kann nicht heruntergeladen werden (privat, nur für Mitglieder oder live)",
   "msg.unknown_quality": "unbekannte Qualität"
 }

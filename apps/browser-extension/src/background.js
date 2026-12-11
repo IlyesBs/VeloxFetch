@@ -5,7 +5,8 @@
  *   1. "Download with VeloxFetch" in the right-click menu for links, images, video and audio;
  *   2. takes over the browser's own downloads (on by default, can be turned off in the popup): the
  *      browser's copy is dropped at once and VeloxFetch asks the user; if VeloxFetch cannot take the
- *      link, the browser downloads it again itself;
+ *      link, the browser downloads it again itself. The browser keeps the kinds of file the user leaves to
+ *      it (VeloxFetch's settings), and a download started with Shift held (browserkey.js);
  *   3. serves the popup (status, settings, hand over several links);
  *   4. video detection (on by default, like other download managers; can be turned off in the popup):
  *      notes the videos the browser loads in each tab and runs the "Download video" bar (videobar.js).
@@ -30,16 +31,18 @@ var V = self.VeloxValidate;
 var M = self.VeloxMedia;
 var ext = typeof browser !== "undefined" ? browser : chrome;
 var HOST = "app.velox.fetch";
-var DEFAULTS = { intercept: true, sendCookies: false, detectVideos: true, appVideoBar: true };
+var DEFAULTS = { intercept: true, sendCookies: false, detectVideos: true, appVideoBar: true, leave: V.cleanLeave(null) };
 
 function getSettings() {
-  return ext.storage.local.get(["intercept", "sendCookies", "detectVideos", "appVideoBar"]).then(function (s) {
+  return ext.storage.local.get(["intercept", "sendCookies", "detectVideos", "appVideoBar", "leave"]).then(function (s) {
     return {
       intercept: s.intercept !== false,
       sendCookies: s.sendCookies === true,
       detectVideos: s.detectVideos !== false,
       // The switch in VeloxFetch's own settings (learnt from its answer to a ping; on until it says otherwise).
-      appVideoBar: s.appVideoBar !== false
+      appVideoBar: s.appVideoBar !== false,
+      // The files the user leaves to the browser (VeloxFetch's settings, learnt the same way).
+      leave: V.cleanLeave(s.leave)
     };
   }, function () {
     return Object.assign({}, DEFAULTS);
@@ -47,7 +50,7 @@ function getSettings() {
 }
 
 function setSettings(patch) {
-  return ext.storage.local.set(patch).then(syncDetection).then(getSettings);
+  return ext.storage.local.set(patch).then(syncDetection).then(syncBrowserKey).then(getSettings);
 }
 
 /** One request to the native host. Always resolves to { ok, code?, id?, filename? }. */
@@ -62,7 +65,8 @@ function nativeCall(payload) {
           id: typeof r.id === "number" ? r.id : undefined,
           filename: typeof r.filename === "string" ? r.filename.slice(0, 255) : undefined,
           version: typeof r.version === "string" ? r.version.slice(0, 32) : undefined,
-          videoBar: typeof r.videoBar === "boolean" ? r.videoBar : undefined
+          videoBar: typeof r.videoBar === "boolean" ? r.videoBar : undefined,
+          leave: r.leave !== null && typeof r.leave === "object" ? V.cleanLeave(r.leave) : undefined
         };
       }
       return { ok: false, code: reply.error && typeof reply.error.code === "string" ? reply.error.code : "link_error" };
@@ -220,7 +224,63 @@ function shouldTake(item, settings) {
   var url = item.finalUrl || item.url;
   if (!V.parseHttpUrl(url)) return false; // blob:, data:, file: ... stay with the browser
   if (restarted[url] && Date.now() - restarted[url] < 60000) return false;
+  if (V.isLeft({ filename: browserFilename(item), url: url, mime: item.mime }, settings.leave)) return false;
   return true;
+}
+
+// Clicks with Shift held that no download has answered yet: [{ url, at }]. Also kept in session storage (memory, never
+// on disk), since the background script may be stopped while a slow server makes up its mind; not for private windows.
+var keys = [];
+var KEYS = "browserKeys";
+
+function keyStore() {
+  return ext.storage && ext.storage.session;
+}
+
+function loadKeys() {
+  if (keys.length > 0 || !keyStore()) return Promise.resolve(keys);
+  return keyStore().get(KEYS).then(function (r) {
+    if (keys.length === 0 && r && Array.isArray(r[KEYS])) keys = r[KEYS];
+    return keys;
+  }, function () {
+    return keys;
+  });
+}
+
+function saveKeys() {
+  if (!keyStore()) return;
+  var o = {};
+  o[KEYS] = keys.filter(function (k) {
+    return !k.incognito;
+  });
+  keyStore().set(o).then(function () {}, function () {});
+}
+
+function onBrowserKey(click, incognito) {
+  keys = V.noteKey(keys, click, Date.now());
+  if (incognito) keys[keys.length - 1].incognito = true;
+  saveKeys();
+}
+
+/** Was this download started with Shift held? (One click answers for one download.) */
+function keptByKey(item) {
+  return loadKeys().then(function () {
+    var i = V.keyFor(keys, { url: item.url, finalUrl: item.finalUrl }, Date.now());
+    if (i === -1) return false;
+    keys.splice(i, 1);
+    saveKeys();
+    return true;
+  });
+}
+
+/** The whole decision for one download: the settings, then the key (asked last: it is used up by the answer). */
+function wantsToTake(item) {
+  return getSettings().then(function (settings) {
+    if (!shouldTake(item, settings)) return false;
+    return keptByKey(item).then(function (kept) {
+      return !kept;
+    });
+  });
 }
 
 var taken = {}; // browser download ids already handled (both events can fire for one download)
@@ -270,8 +330,8 @@ if (ext.downloads && ext.downloads.onDeterminingFilename) {
         /* the download may already be cancelled */
       }
     };
-    getSettings().then(function (settings) {
-      if (!shouldTake(item, settings)) return answer();
+    wantsToTake(item).then(function (take) {
+      if (!take) return answer();
       // The browser's copy is cancelled and erased: there is nothing left to name. Answering for it would
       // only make the browser complain ("Invalid downloadId").
       answered = true;
@@ -282,8 +342,8 @@ if (ext.downloads && ext.downloads.onDeterminingFilename) {
 } else if (ext.downloads && ext.downloads.onCreated) {
   // Firefox has no such hook: cancel as soon as the download exists.
   ext.downloads.onCreated.addListener(function (item) {
-    getSettings().then(function (settings) {
-      if (shouldTake(item, settings)) takeOver(item);
+    wantsToTake(item).then(function (take) {
+      if (take) takeOver(item);
     });
   });
 }
@@ -384,14 +444,39 @@ function registerBar() {
   }).then(function () {}, function () {});
 }
 
+var KEY_ID = "velox-browserkey";
+
+/** The Shift key is only listened for while the browser's downloads are taken over. */
+function syncBrowserKey() {
+  if (!ext.scripting || !ext.scripting.registerContentScripts) return Promise.resolve();
+  return Promise.all([getSettings(), ext.permissions.contains({ origins: DETECT.origins }), ext.scripting.getRegisteredContentScripts({ ids: [KEY_ID] })]).then(function (r) {
+    var on = r[0].intercept && r[1] === true;
+    var there = !!r[2] && r[2].length > 0;
+    if (on && !there) return ext.scripting.registerContentScripts([{ id: KEY_ID, matches: DETECT.origins, js: ["browserkey.js"], runAt: "document_start", allFrames: true }]).then(keyInOpenTabs);
+    if (!on && there) return ext.scripting.unregisterContentScripts({ ids: [KEY_ID] });
+  }).then(function () {}, function () {});
+}
+
+function keyInOpenTabs() {
+  return eachOpenTab(function (id) {
+    return ext.scripting.executeScript({ target: { tabId: id, allFrames: true }, files: ["browserkey.js"] });
+  });
+}
+
 /** A registered script only reaches pages loaded from now on: give the bar to the pages already open too
  * (the script itself refuses to run twice in one page). */
 function injectOpenTabs() {
+  return eachOpenTab(function (id) {
+    return ext.scripting.executeScript({ target: { tabId: id }, files: ["videobar.js"] });
+  });
+}
+
+function eachOpenTab(run) {
   if (!ext.tabs || !ext.tabs.query || !ext.scripting.executeScript) return;
   return ext.tabs.query({ url: DETECT.origins }).then(function (tabs) {
     tabs.forEach(function (t) {
       if (t.discarded || !V.parseHttpUrl(t.url || "")) return;
-      ext.scripting.executeScript({ target: { tabId: t.id }, files: ["videobar.js"] }).then(function () {}, function () {});
+      run(t.id).then(function () {}, function () {});
     });
   }, function () {});
 }
@@ -425,13 +510,19 @@ function syncDetection() {
 // Registered at once (not after a promise) so a detected video can wake the background script up.
 if (ext.webRequest) listen();
 detectReady = syncDetection().then(function () {}, function () {});
+syncBrowserKey();
 
-/** Learn the app's "Download video bar" switch from a ping answer and apply it. */
+/** Learn the app's "Download video bar" switch and the files left to the browser from a ping answer, and apply them.
+ * (An app from before the second one says nothing about it: nothing is left to the browser.) */
 function adoptAppSettings(r) {
   if (!r || !r.ok || typeof r.videoBar !== "boolean") return Promise.resolve();
   return getSettings().then(function (s) {
-    if (s.appVideoBar === r.videoBar) return;
-    return ext.storage.local.set({ appVideoBar: r.videoBar }).then(syncDetection);
+    var leave = r.leave || V.cleanLeave(null);
+    var same = JSON.stringify(s.leave) === JSON.stringify(leave);
+    return (same ? Promise.resolve() : ext.storage.local.set({ leave: leave })).then(function () {
+      if (s.appVideoBar === r.videoBar) return;
+      return ext.storage.local.set({ appVideoBar: r.videoBar }).then(syncDetection);
+    });
   });
 }
 
@@ -445,6 +536,7 @@ function checkApp(force) {
 checkApp(true);
 if (ext.permissions && ext.permissions.onRemoved) ext.permissions.onRemoved.addListener(syncDetection);
 if (ext.permissions && ext.permissions.onAdded) ext.permissions.onAdded.addListener(syncDetection);
+if (ext.permissions && ext.permissions.onAdded) ext.permissions.onAdded.addListener(syncBrowserKey);
 
 if (ext.tabs && ext.tabs.onUpdated) {
   // A new page (the address changed, not just its #part): start a new list.
@@ -507,6 +599,13 @@ ext.runtime.onMessage.addListener(function (message, sender, sendResponse) {
   // opened in a tab) have an extension address and go through the popup rules below.
   var ownPage = sender && typeof sender.url === "string" && sender.url.indexOf(ext.runtime.getURL("")) === 0;
   if (sender && sender.tab && !ownPage) {
+    // A click with Shift held (browserkey.js, in any frame).
+    if (message && message.type === "key:browser") {
+      var click = V.browserKeyMessage(message, sender, ext.runtime.id);
+      if (click) onBrowserKey(click, !!sender.tab.incognito);
+      sendResponse({ ok: !!click });
+      return false;
+    }
     var bar = M.validateBarMessage(message, sender, ext.runtime.id);
     if (!bar.ok) {
       sendResponse({ ok: false, error: bar.error });
