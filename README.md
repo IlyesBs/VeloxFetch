@@ -17,7 +17,9 @@ runs on Windows, Linux and macOS, in eight languages, with a right-to-left inter
 ## Download
 
 Get the latest build for **Windows** and **Linux** from the releases page:
-**https://github.com/IlyesBs/VeloxFetch-releases/releases** (macOS: in progress).
+**https://github.com/IlyesBs/VeloxFetch/releases/latest** (macOS: in progress).
+
+Windows 10 or 11 (64-bit). The Linux packages of 2.0.1 need a recent system: Ubuntu 24.04, Debian 13 or newer.
 
 **macOS, the first time:** VeloxFetch is not notarized by Apple yet, so macOS asks before opening it. Open it once,
 then go to **System Settings › Privacy & Security** and press **Open Anyway** (or right-click the app › **Open**).
@@ -79,7 +81,8 @@ on one of its videos, tick the ones you want, and they download into a folder na
 order, a few at a time. The required dependencies video sites need come inside the installer, compressed, and are set
 up during installation with **nothing more to download** (good news on mobile data). Their updates are offered with
 their size, and downloaded only if you accept. A video can be paused, resumed and watched while it downloads, is
-retried by itself when the site or network fails part-way, and lands in the history. DRM-protected videos cannot be
+retried by itself when the site or network fails part-way, and lands in the history. The **subtitles and translations**
+a page offers can be saved next to the video, and you choose the folder a video or playlist goes to. DRM-protected videos cannot be
 downloaded, and the app says so.
 
 ### Smart throttle
@@ -123,6 +126,10 @@ you from downloading anyway.
 - **Download profiles** — Default, Fast, Balanced, Low resource, and your own; presets over speed limit, downloads
   at once, connections and Smart throttle, applied without restarting downloads.
 
+### A folder for each kind of file
+Pick a folder for a download and tick *Remember this folder*: the next videos, documents, archives or programs go to
+their own place by themselves. If that folder is not available (an unplugged drive), the usual one is used meanwhile.
+
 ### Languages
 English, French, Arabic, Spanish, Portuguese (Brazil), German, Russian and Turkish. VeloxFetch starts in your
 computer's language.
@@ -134,13 +141,15 @@ Secrets (a site's cookies or auth header for a paused download) are sealed with 
 system's credential store, never in a file.
 
 ### Secure in-app updates
-Settings → Updates (and the status bar) tells you when a newer version exists, downloads it on request and installs
-it (the Windows setup, an AppImage that replaces itself, or the system installer for `.deb` / `.rpm` / `.dmg`). Only
-an update signed with the publisher's offline Ed25519 key is accepted, it is never older than what you have, and its
+Settings → Updates (and the status bar) tells you when a newer version exists and opens its release page. The app can
+also download and install a signed update on request (the Windows setup, an AppImage that replaces itself, or the system
+installer for `.deb` / `.rpm` / `.dmg`); releases up to 2.0.1 are not signed for this yet, so install them from the
+release page. Only an update signed with the publisher's offline Ed25519 key is accepted, it is never older than what you have, and its
 exact size and checksum are verified before it is kept and again before it is installed.
 
 ### On the desktop
-Closing the window keeps VeloxFetch in the tray; it can start at login and notifies you when a download finishes or
+Closing the window keeps VeloxFetch in the tray; it can start at login (hidden in the tray, minimized or with its
+window open) and notifies you when a download finishes or
 fails while the window is hidden.
 
 ## Build from source
