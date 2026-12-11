@@ -33,6 +33,8 @@ FILES=(
 # Refuses a version that is published, or whose tag names another commit.
 check() {
   local code sha
+  grep -q '^velox-update-key-v1 [0-9a-f]\{64\}$' apps/desktop/src-tauri/update-keys.txt ||
+    die "apps/desktop/src-tauri/update-keys.txt has no key: copies of this version could never update themselves. Run: node scripts/update-key.mjs trust"
   code="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --silent 2>&1 && echo published || true)"
   case "$code" in
     published) die "$tag is already published. Raise the version to publish a new release, or run the workflow with \"publish\" off to only build." ;;

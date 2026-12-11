@@ -98,6 +98,24 @@ try {
   }
   check("a notice on every screen offers the new version", /VeloxFetch 99\.0\.0 is available \([\d.]+ KB\)/.test((await text("[data-testid=app-update-text]")) ?? ""), await text("[data-testid=app-update-text]"));
   await h.screenshot(path.join(SHOTS, "app-update-banner.png"), { width: 1280, height: 800 });
+  // In every language and window size: it fits, its buttons are whole, and the window has not moved.
+  const bad = [];
+  await click("[data-testid=nav-settings]");
+  for (const l of ["fr", "ar", "es", "pt-br", "de", "ru", "tr", "en"]) {
+    await page(`(() => { const s = document.querySelector('[data-testid=settings-lang]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, ${JSON.stringify(l)}); s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+    await waitFor(async () => (await ev("document.documentElement.lang")) === l, `language ${l}`);
+    for (const [width, height] of [[1360, 860], [640, 480]]) {
+      await h.cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+      await sleep(250);
+      const why = await ev(`(() => { const d = document.scrollingElement, out = [], b = document.querySelector('[data-testid=app-update-banner]'), r = b.getBoundingClientRect();
+        if (d.scrollTop || d.scrollHeight > innerHeight + 1) out.push('the window scrolls'); if (b.scrollWidth > b.clientWidth + 1 || r.left < -1 || r.right > innerWidth + 1) out.push('too wide'); if (r.height > innerHeight / 3) out.push('too tall ' + r.height);
+        for (const x of b.querySelectorAll('button')) { const q = x.getBoundingClientRect(); if (q.left < 0 || q.right > innerWidth || x.scrollWidth > x.clientWidth + 1) out.push('button ' + x.innerText); }
+        if (/\{|<b>|updb\./.test(b.innerText)) out.push('text ' + b.innerText); return out.join(', '); })()`);
+      if (why) bad.push(`${l} ${width}: ${why}`);
+    }
+    await h.cdp.send("Emulation.clearDeviceMetricsOverride");
+  }
+  check("the notice fits in every language, at 1360x860 and 640x480", bad.length === 0, bad.join(" | "));
   await click("[data-testid=app-update-later]");
   await waitFor(async () => !(await has("[data-testid=app-update-banner]")), "Later");
   check("Later hides it, and Settings still offers it", (await phase()) === "available" && (await has("[data-testid=update-now]")));

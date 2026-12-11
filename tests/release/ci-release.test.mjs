@@ -22,7 +22,8 @@ const RELEASED = [
   `VeloxFetch-${V}-Linux-Fedora-openSUSE.rpm`, `VeloxFetch-${V}-Linux-Any.AppImage`,
 ].sort();
 
-function setup(t) {
+/** `keys`: the trusted update keys of the project the script runs in (a small copy of it). */
+function setup(t, keys = "velox-update-key-v1 " + "a".repeat(64) + "\n") {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "velox-ci-release-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   for (const [system, names] of Object.entries(BUILT)) {
@@ -35,6 +36,10 @@ function setup(t) {
     });
     fs.writeFileSync(path.join(d, "SHA256SUMS.txt"), sums.join(""));
   }
+  const project = path.join(dir, "checkout");
+  for (const f of ["scripts/ci-release.sh", "scripts/update-key.mjs", "Cargo.toml"]) fs.cpSync(path.join(ROOT, f), path.join(project, f));
+  fs.mkdirSync(path.join(project, "apps/desktop/src-tauri"), { recursive: true });
+  fs.writeFileSync(path.join(project, "apps/desktop/src-tauri/update-keys.txt"), keys);
   const bin = path.join(dir, "bin");
   fs.mkdirSync(bin);
   // The stand-in answers from variables and writes down every call.
@@ -50,7 +55,7 @@ exit 0
   fs.writeFileSync(path.join(bin, "git"), `#!/usr/bin/env bash\n[ -z "$TAG_SHA" ] || printf '%s\\trefs/tags/v${V}\\n' "$TAG_SHA"\n`, { mode: 0o755 });
   const log = path.join(dir, "log");
   const out = path.join(dir, "out");
-  const run = (args, env = {}) => spawnSync("bash", [path.join(ROOT, "scripts", "ci-release.sh"), ...args], {
+  const run = (args, env = {}) => spawnSync("bash", [path.join(project, "scripts", "ci-release.sh"), ...args], {
     encoding: "utf8",
     env: { PATH: `${bin}:${process.env.PATH}`, HOME: dir, LOG: log, OUT: out, FAKE: "", DRAFT_BY: "", TAG_SHA: "", GITHUB_REPOSITORY: "o/r", GITHUB_SHA: SHA, ...env },
   });
@@ -59,7 +64,10 @@ exit 0
 }
 
 test("a version not published yet may be built; a published one, a taken tag or no answer stops the run", { skip }, (t) => {
-  const s = setup(t);
+  const s = setup(t, "velox-update-key-v1 " + "a".repeat(64) + "\n");
+  const bare = setup(t, "# no key\n").run(["check"]);
+  assert.notEqual(bare.status, 0);
+  assert.match(bare.stderr, /could never update themselves/);
   const ok = s.run(["check"]);
   assert.equal(ok.status, 0, ok.stderr);
   assert.equal(ok.stdout.trim(), V);
