@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# Used by the Build workflow (.github/workflows/build.yml) to publish a release. Not for a local release: that is
+# scripts/publish-release.sh.
+#
+#   ci-release.sh check                  before building: this version can be published (prints the version)
+#   ci-release.sh collect FROM TO        every system's files from the build artifacts, checked, into one folder
+#   ci-release.sh publish FOLDER         the GitHub release, made public as the latest one
+#
+# Rules:
+#   * a version already published is never touched: raise the version to publish again;
+#   * a release is complete or it is not there: every system's package is needed, and the release is filled as a
+#     draft, checked, and only then made public (nobody can meet a half-uploaded "latest").
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+die() { echo "ERROR: $*" >&2; exit 1; }
+
+version="$(sed -n 's/^version = "\([^"]*\)"$/\1/p' Cargo.toml | head -1)"
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "no x.y.z version in Cargo.toml"
+tag="v$version"
+
+# The files users download, the same five as v2.0.1: "<name in the build>|<name on the release>".
+FILES=(
+  "VeloxFetch_${version}_x64-setup.exe|VeloxFetch_${version}_x64-setup.exe"
+  "VeloxFetch-portable.zip|VeloxFetch-windows-portable.zip"
+  "VeloxFetch_${version}_amd64.deb|VeloxFetch_${version}_amd64.deb"
+  "VeloxFetch-${version}-1.x86_64.rpm|VeloxFetch-${version}-1.x86_64.rpm"
+  "VeloxFetch_${version}_amd64.AppImage|VeloxFetch_${version}_amd64.AppImage"
+)
+
+# Refuses a version that is published, or whose tag names another commit.
+check() {
+  local code sha
+  code="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --silent 2>&1 && echo published || true)"
+  case "$code" in
+    published) die "$tag is already published. Raise the version to publish a new release, or run the workflow with \"publish\" off to only build." ;;
+    *"HTTP 404"*) ;;
+    *) die "could not ask GitHub about $tag: $code" ;;
+  esac
+  sha="$(git ls-remote "https://github.com/$GITHUB_REPOSITORY.git" "refs/tags/$tag" "refs/tags/$tag^{}" | tail -1 | cut -f1)"
+  [ -z "$sha" ] || [ "$sha" = "$GITHUB_SHA" ] || die "the tag $tag already exists on another commit ($sha)"
+  echo "$version"
+}
+
+collect() {
+  local from="$1" to="$2" f src dst found
+  mkdir -p "$to"
+  [ -z "$(ls -A "$to")" ] || die "$to is not empty"
+  # What arrived is what each system built.
+  for f in "$from"/*/; do
+    [ -f "$f/SHA256SUMS.txt" ] || die "no SHA256SUMS.txt in $f"
+    (cd "$f" && sha256sum --quiet -c SHA256SUMS.txt) || die "a file of $f is damaged"
+  done
+  for f in "${FILES[@]}"; do
+    src="${f%%|*}"; dst="${f##*|}"
+    found="$(find "$from" -mindepth 2 -maxdepth 2 -type f -name "$src")"
+    [ -n "$found" ] || die "$src was not built: a release needs every system's package"
+    [ "$(wc -l <<<"$found")" = 1 ] || die "$src was built more than once"
+    cp "$found" "$to/$dst"
+  done
+  # GitHub shows each file's SHA-256 on the release page; the same list in the log.
+  (cd "$to" && sha256sum -- *)
+}
+
+publish() {
+  local dir="$1" notes left have want
+  check >/dev/null
+  # A draft this workflow left behind when an earlier run stopped half-way. A draft made by hand is not touched.
+  left="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft,author -q 'select(.isDraft) | .author.login' 2>/dev/null || true)"
+  case "$left" in
+    "") ;;
+    github-actions | "github-actions[bot]") gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes ;;
+    *) die "a draft of $tag made by $left exists: publish it or delete it first" ;;
+  esac
+  notes="$(mktemp)"
+  if [ -n "${RELEASE_NOTES:-}" ]; then printf "What's New in This Release\n\n%s\n\n" "$RELEASE_NOTES" > "$notes"; fi
+  printf 'Thank you for using VeloxFetch!\n' >> "$notes"
+  # The list of what changed since the last release is written by GitHub, under these notes.
+  gh release create "$tag" "$dir"/* --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
+    --title "VeloxFetch $tag" --notes-file "$notes" --generate-notes
+  want="$(cd "$dir" && stat -c '%n %s' -- * | sort)"
+  have="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[] | "\(.name) \(.size)"' | sort)"
+  [ "$have" = "$want" ] || die "the draft does not hold exactly the built files; it was not made public"
+  gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+  echo "published: https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag"
+}
+
+case "${1:-}" in
+  check) check ;;
+  collect) collect "${2:?from}" "${3:?to}" ;;
+  publish) publish "${2:?folder}" ;;
+  *) die "usage: ci-release.sh check | collect FROM TO | publish FOLDER" ;;
+esac

@@ -215,7 +215,7 @@ test("cargo-deny is configured to reject unknown registries, git sources, wildca
 // ---------------------------------------------------------------------------------------------
 // 12.4 Build pipeline and release integrity
 
-test("CI runs every security step, from a locked dependency set, on all three operating systems", () => {
+test("CI runs every security step, from a locked dependency set, on Windows and Linux", () => {
   assert.ok(exists(".github", "workflows", "ci.yml"), "the test workflow is missing");
   assert.ok(exists(".github", "workflows", "build.yml"), "the build workflow is missing");
   const ci = read(".github", "workflows", "ci.yml");
@@ -223,8 +223,8 @@ test("CI runs every security step, from a locked dependency set, on all three op
   for (const step of ["cargo fmt", "cargo clippy", "cargo test", "cargo audit", "cargo deny", "npm audit", "npm ci", "security-gate", "sbom"]) {
     assert.match(ci, new RegExp(step, "i"), `the tests have no "${step}" step`);
   }
-  for (const os of ["windows-latest", "macos-latest", "ubuntu-latest"]) assert.match(ci, new RegExp(os), `tests on ${os}`);
-  for (const os of ["windows-latest", "macos-latest", "ubuntu-22.04"]) assert.match(build, new RegExp(os), `build on ${os}`);
+  for (const os of ["windows-latest", "ubuntu-latest"]) assert.match(ci, new RegExp(os), `tests on ${os}`);
+  for (const os of ["windows-latest", "ubuntu-22.04"]) assert.match(build, new RegExp(os), `build on ${os}`);
   assert.match(build, /scripts\/build-release\.sh/, "CI builds exactly like a local build (locked installs, SHA256SUMS)");
   // Both workflows run only when started by hand ("Run workflow" -> pick the branch); nothing runs on its own.
   for (const [name, wf] of [["ci", ci], ["build", build]]) {
@@ -232,8 +232,18 @@ test("CI runs every security step, from a locked dependency set, on all three op
     assert.doesNotMatch(wf, /^\s*push:\s*$/m, `${name} must not run automatically on push`);
     assert.doesNotMatch(wf, /^\s*pull_request:\s*$/m, `${name} must not run automatically on a pull request`);
   }
-  assert.match(build, /sha256sum/, "the published files are hashed");
-  assert.match(build, /--draft/, "a release is never published unsigned");
+  assert.match(read("scripts", "ci-release.sh"), /sha256sum --quiet -c SHA256SUMS\.txt/, "the published files are the built ones");
+  // Publishing: only from main, with every system built, through one script, after a check that stops early.
+  assert.match(build, /WANTED: \$\{\{ inputs\.publish && inputs\.platforms == 'all' && github\.ref == 'refs\/heads\/main' \}\}/);
+  assert.match(build, /if: needs\.plan\.outputs\.publish == 'true'\s*\n\s*needs: \[plan, build\]/, "every system must be built first");
+  assert.equal((build.match(/contents:\s*write/g) ?? []).length, 1, "only the publishing job may write");
+  assert.doesNotMatch(build, /gh release/, "releases are made by scripts/ci-release.sh only");
+  assert.doesNotMatch(build, /run:[^\n]*\$\{\{\s*inputs\./, "what is typed in the form never becomes a command");
+  const publish = read("scripts", "ci-release.sh");
+  assert.match(publish, /is already published/, "a published version is never replaced");
+  assert.match(publish, /gh release create [^\n]*--draft/, "filled as a draft, so latest is never half-uploaded");
+  assert.ok(publish.indexOf("it was not made public") < publish.indexOf("--draft=false --latest"), "checked before it is public");
+  assert.doesNotMatch(publish, /--clobber|gh release upload|git push|git tag/);
   assert.match(ci, /--locked/, "builds must not update the lockfile");
   assert.match(read("scripts", "build-release.sh"), /cargo build --release --locked/);
   for (const wf of [ci, build]) {
@@ -688,7 +698,6 @@ test("Phases 16-18: tray, start at login and notifications stay per user, opt-in
   // Signing secrets reach only the steps that import them; the build job never prints them.
   const build = read(".github", "workflows", "build.yml");
   assert.match(build, /if: runner\.os == 'Windows' && env\.WINDOWS_CERT_PFX_BASE64 != ''/);
-  assert.match(build, /if: runner\.os == 'macOS' && env\.APPLE_CERTIFICATE != ''/);
   assert.ok(!/echo "\$(WINDOWS_CERT|APPLE_CERTIFICATE|APPLE_PASSWORD)/.test(build.replace(/echo "\$APPLE_CERTIFICATE" \| base64 --decode/, "")), "no secret is echoed to the log");
 });
 
