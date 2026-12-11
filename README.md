@@ -19,7 +19,7 @@ runs on Windows, Linux and macOS, in eight languages, with a right-to-left inter
 Get the latest build for **Windows** and **Linux** from the releases page:
 **https://github.com/IlyesBs/VeloxFetch/releases/latest** (macOS: in progress).
 
-Windows 10 or 11 (64-bit). The Linux packages of 2.0.1 need a recent system: Ubuntu 24.04, Debian 13 or newer.
+Windows 10 or 11 (64-bit); Linux, 64-bit (Ubuntu 22.04, Debian 12 or newer, and other recent distributions).
 
 **macOS, the first time:** VeloxFetch is not notarized by Apple yet, so macOS asks before opening it. Open it once,
 then go to **System Settings › Privacy & Security** and press **Open Anyway** (or right-click the app › **Open**).
@@ -71,7 +71,11 @@ finished, marking it **Verified**. A damaged file is never kept.
 Chrome, Edge and Brave get the extension from the **Chrome Web Store**; Firefox from **Firefox Add-ons (AMO)**.
 Installing VeloxFetch asks the browser to add it. A download started in the browser while VeloxFetch is closed
 launches the app — including for browsers installed as Snap or Flatpak packages. The confirmation dialog can also
-take a site's username and password when the server asks for them.
+take a site's username and password when the server asks for them, in a small window of its own: VeloxFetch stays
+where it was.
+
+VeloxFetch takes every kind of file unless you say otherwise: Settings → Browser lets you leave pictures, torrent files
+or any other type to the browser. For a single download, hold **Shift** while you click the link.
 
 ### Video downloads and playlists
 With the extension installed, a **Download video** bar appears over videos — files, HLS / DASH streams, and video
@@ -82,8 +86,8 @@ order, a few at a time. The required dependencies video sites need come inside t
 up during installation with **nothing more to download** (good news on mobile data). Their updates are offered with
 their size, and downloaded only if you accept. A video can be paused, resumed and watched while it downloads, is
 retried by itself when the site or network fails part-way, and lands in the history. The **subtitles and translations**
-a page offers can be saved next to the video, and you choose the folder a video or playlist goes to. DRM-protected videos cannot be
-downloaded, and the app says so.
+a page offers can be saved next to the video, and you choose the folder a video or playlist goes to. DRM-protected
+videos cannot be downloaded, and the app says so.
 
 ### Smart throttle
 Three levels (Settings → Speed, and the dashboard card):
@@ -126,7 +130,10 @@ you from downloading anyway.
 - **Download profiles** — Default, Fast, Balanced, Low resource, and your own; presets over speed limit, downloads
   at once, connections and Smart throttle, applied without restarting downloads.
 
-### A folder for each kind of file
+### Files where you want them
+A folder you pick for a download holds the file exactly there. The usual folder can sort files by type (Images,
+Video…) or not: one switch, with examples of where a file goes.
+
 Pick a folder for a download and tick *Remember this folder*: the next videos, documents, archives or programs go to
 their own place by themselves. If that folder is not available (an unplugged drive), the usual one is used meanwhile.
 
@@ -143,14 +150,18 @@ system's credential store, never in a file.
 ### Secure in-app updates
 Settings → Updates (and the status bar) tells you when a newer version exists and opens its release page. The app can
 also download and install a signed update on request (the Windows setup, an AppImage that replaces itself, or the system
-installer for `.deb` / `.rpm` / `.dmg`); releases up to 2.0.1 are not signed for this yet, so install them from the
+installer for `.deb` / `.rpm` / `.dmg`); releases are not signed for this yet, so install them from the
 release page. Only an update signed with the publisher's offline Ed25519 key is accepted, it is never older than what you have, and its
 exact size and checksum are verified before it is kept and again before it is installed.
 
 ### On the desktop
 Closing the window keeps VeloxFetch in the tray; it can start at login (hidden in the tray, minimized or with its
-window open) and notifies you when a download finishes or
-fails while the window is hidden.
+window open) and notifies you when a download finishes or fails while the window is hidden. While the window is away, a
+small bar on the desktop shows what is downloading and the time left; drag it anywhere, or turn it off.
+
+### Find your way
+Settings has a search box (Ctrl+F), and F1 opens the help: short answers in your language, without the internet, each
+with a button to the setting it is about.
 
 ## Build from source
 
