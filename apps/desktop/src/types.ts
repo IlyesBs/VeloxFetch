@@ -752,7 +752,7 @@ export interface UpdateStatus {
   total: number;
   /** Seconds since 1970. */
   checkedAt: number | null;
-  error: "network" | "signature" | "malformed" | "rejected" | "stale" | "corrupt" | "disk" | "install" | "off" | null;
+  error: "network" | "signature" | "malformed" | "rejected" | "stale" | "corrupt" | "disk" | "install" | "cancelled" | "off" | null;
   /** restart: the app installs and starts again; package: the system's installer opens; page: the release page opens. */
   install: "restart" | "package" | "page";
   releasePage: string | null;

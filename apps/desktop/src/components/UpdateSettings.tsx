@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import { api, normalizeError } from "../api";
 import { formatBytes, formatRelative } from "../format";
+import { canUpdate, updateNow as updateApp } from "../appUpdate";
 import { act, store, useStore } from "../hooks";
 import { useT, type Key } from "../i18n";
 import type { UpdateStatus } from "../types";
 import { Panel, ProgressBar } from "../ui/primitives";
 import { Rich } from "../ui/rich";
 
-const ERRORS: Record<NonNullable<UpdateStatus["error"]>, Key> = {
+export const UPDATE_ERRORS: Record<NonNullable<UpdateStatus["error"]>, Key> = {
   network: "upd.err.network",
   signature: "upd.err.signature",
   malformed: "upd.err.malformed",
@@ -16,6 +17,7 @@ const ERRORS: Record<NonNullable<UpdateStatus["error"]>, Key> = {
   corrupt: "upd.err.corrupt",
   disk: "upd.err.disk",
   install: "upd.err.install",
+  cancelled: "upd.err.cancelled",
   off: "upd.unsupported",
 };
 
@@ -38,7 +40,7 @@ export function updateLine(t: ReturnType<typeof useT>, u: UpdateStatus): string 
     case "ready":
       return t("upd.ready", { v: u.version ?? "" });
     case "failed":
-      return t(ERRORS[u.error ?? "network"]);
+      return t(UPDATE_ERRORS[u.error ?? "network"]);
     default:
       return t("upd.notChecked");
   }
@@ -72,21 +74,11 @@ export function UpdateSettings() {
     }
   };
   const check = () => run(async () => store.dispatch({ type: "update", update: await api.checkForUpdates() }));
-  // One click: download the verified package (unless one is already waiting), then install it. Installing is
-  // silent where it can be (the AppImage and the portable copy replace themselves and relaunch); on Windows and
-  // the .deb / .rpm it hands off to the system installer, which asks for permission. No file is ever downloaded
-  // by hand and no web page is opened. If the download fails, run() shows the error and nothing is installed.
+  // One click: download the verified package, install it, open the new version (see appUpdate.ts; the notice on every
+  // screen does the same).
   const updateNow = () =>
     run(async () => {
-      let status = u;
-      if (status?.phase !== "ready") {
-        status = await api.downloadUpdate();
-        store.dispatch({ type: "update", update: status });
-      }
-      if (status?.phase === "ready") {
-        const how = await api.installUpdate();
-        if (how === "opened") setOpened(true);
-      }
+      if ((await updateApp()) === "opened") setOpened(true);
     });
   const toggle = async (enabled: boolean) => {
     const next = await act(() => api.setUpdateAuto(enabled), enabled ? t("upd.autoOn") : t("upd.autoOff"));
@@ -97,7 +89,7 @@ export function UpdateSettings() {
   const working = busy || u?.phase === "checking" || u?.phase === "downloading";
   // A newer version is in hand to install now: available to download (but not the portable "page" kind), or
   // already downloaded and verified. This is when the button is "Update now" instead of "Check now".
-  const canUpdateNow = !!u?.supported && ((u.phase === "available" && u.install !== "page") || u.phase === "ready" || u.phase === "downloading");
+  const canUpdateNow = canUpdate(u);
   return (
     <Panel title={t("upd.title")} hint={t("upd.hint")}>
       <p className="num text-[13px]" data-testid="update-current">
@@ -108,7 +100,7 @@ export function UpdateSettings() {
       </p>
       {u?.error && u.phase !== "failed" && (
         <p className="mt-1 text-xs text-bad" data-testid="update-error">
-          {t(ERRORS[u.error])}
+          {t(UPDATE_ERRORS[u.error])}
         </p>
       )}
       {u?.phase === "downloading" && u.total > 0 && (

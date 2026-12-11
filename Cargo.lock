@@ -4547,6 +4547,7 @@ name = "system-integration"
 version = "2.1.1"
 dependencies = [
  "arboard",
+ "ed25519-dalek",
  "serde",
  "serde_json",
  "sha2 0.11.0",

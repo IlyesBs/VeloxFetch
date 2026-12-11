@@ -5,13 +5,17 @@
 //   node scripts/update-key.mjs trust [--key <file>]          add an existing key's public half (asks the passphrase)
 //   node scripts/update-key.mjs manifest --version <x.y.z> [--dir <folder>]...   write <first dir>/latest.json
 //   node scripts/update-key.mjs sign [--key <file>] [--manifest <file>]   write latest.json.sig (asks the passphrase)
+//   node scripts/update-key.mjs ci-sign [--manifest <file>]   the same in the Build workflow, with the repository's secrets
 //   node scripts/update-key.mjs verify [--manifest <file>]    check the signature and every listed file
 //   (--keys <file>: another trusted-keys file than apps/desktop/src-tauri/update-keys.txt)
 //
 // The private key is only ever on the owner's computer (better: a removable drive kept offline), encrypted with a
 // passphrase (scrypt + AES-256-GCM). It is never read from an environment variable, a command-line argument or a
-// pipe: the passphrase is typed at a terminal, without echo. CI never signs. The public key goes into
+// pipe: the passphrase is typed at a terminal, without echo. The public key goes into
 // apps/desktop/src-tauri/update-keys.txt, which the app compiles in.
+//
+// One exception, the owner's choice (2026-12-11): `ci-sign`, only inside GitHub Actions, reads the encrypted key file and its
+// passphrase from two secrets of the "release" environment (UPDATE_SIGNING_KEY, UPDATE_SIGNING_PASSPHRASE).
 //
 // No dependencies: Node's own crypto (Ed25519, scrypt, AES-GCM).
 
@@ -36,6 +40,12 @@ const MIN_PASSPHRASE = 16;
 
 /** Release file name -> package target. Only these are ever listed. */
 const PACKAGES = [
+  // As named on the release page (scripts/ci-release.sh).
+  [/^VeloxFetch-(\d+\.\d+\.\d+)-Windows-Setup\.exe$/, "windows-x86_64-nsis"],
+  [/^VeloxFetch-(\d+\.\d+\.\d+)-Linux-Any\.AppImage$/, "linux-x86_64-appimage"],
+  [/^VeloxFetch-(\d+\.\d+\.\d+)-Linux-Ubuntu-Debian\.deb$/, "linux-x86_64-deb"],
+  [/^VeloxFetch-(\d+\.\d+\.\d+)-Linux-Fedora-openSUSE\.rpm$/, "linux-x86_64-rpm"],
+  // As built.
   [/^VeloxFetch_(\d+\.\d+\.\d+)_x64-setup\.exe$/, "windows-x86_64-nsis"],
   [/^VeloxFetch_(\d+\.\d+\.\d+)_arm64-setup\.exe$/, "windows-aarch64-nsis"],
   [/^VeloxFetch_(\d+\.\d+\.\d+)_amd64\.AppImage$/, "linux-x86_64-appimage"],
@@ -268,15 +278,30 @@ function checkManifest(file, keys) {
 }
 
 async function sign(a) {
+  const doc = JSON.parse(fs.readFileSync(path.resolve(one(a, "key", DEFAULT_KEY)), "utf8"));
+  await signWith(a, doc, () => askHidden(`Passphrase of update key ${doc.keyId}: `));
+}
+
+async function ciSign(a) {
+  const { GITHUB_ACTIONS, UPDATE_SIGNING_KEY, UPDATE_SIGNING_PASSPHRASE } = process.env;
+  if (GITHUB_ACTIONS !== "true") fail("ci-sign is for the Build workflow only: use sign");
+  if (!UPDATE_SIGNING_KEY || !UPDATE_SIGNING_PASSPHRASE) fail("the secrets UPDATE_SIGNING_KEY and UPDATE_SIGNING_PASSPHRASE are not set");
+  let doc;
+  try {
+    doc = JSON.parse(UPDATE_SIGNING_KEY);
+  } catch {
+    fail("UPDATE_SIGNING_KEY is not the key file's content"); // never shown
+  }
+  await signWith(a, doc, () => UPDATE_SIGNING_PASSPHRASE);
+}
+
+async function signWith(a, doc, passphrase) {
   const file = path.resolve(one(a, "manifest", path.join(ROOT, "release", "latest.json")));
-  const keyFile = path.resolve(one(a, "key", DEFAULT_KEY));
-  const doc = JSON.parse(fs.readFileSync(keyFile, "utf8"));
   const keys = readTrustedKeys();
   if (!keys.has(doc.keyId)) fail(`key ${doc.keyId} is not in ${path.relative(ROOT, KEYS_FILE)}: the app would refuse its signatures`);
   const bytes = fs.readFileSync(file);
   JSON.parse(bytes.toString("utf8"));
-  const pass = await askHidden(`Passphrase of update key ${doc.keyId}: `);
-  const der = decryptSecret(doc, pass);
+  const der = decryptSecret(doc, await passphrase());
   const key = crypto.createPrivateKey({ key: der, format: "der", type: "pkcs8" });
   der.fill(0);
   if (keyId(rawPublic(crypto.createPublicKey(key))) !== doc.keyId) fail("the key file's id does not match its key");
@@ -306,7 +331,7 @@ const a = args(process.argv.slice(2));
 const cmd = a._[0];
 // Another trusted-keys file (the tests use a throwaway one; a public file, never a secret).
 if (a.keys) KEYS_FILE = path.resolve(one(a, "keys"));
-const run = { generate, trust, manifest, sign, verify }[cmd];
+const run = { generate, trust, manifest, sign, "ci-sign": ciSign, verify }[cmd];
 if (!run) {
   console.log("usage: node scripts/update-key.mjs generate|trust|manifest|sign|verify  (see docs/auto-update.md)");
   process.exit(cmd ? 1 : 0);

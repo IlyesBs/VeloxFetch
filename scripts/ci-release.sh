@@ -4,6 +4,7 @@
 #
 #   ci-release.sh check                  before building: this version can be published (prints the version)
 #   ci-release.sh collect FROM TO        every system's files from the build artifacts, checked, into one folder
+#   ci-release.sh sign FOLDER            the signed list of the packages installed copies update from (latest.json, .sig)
 #   ci-release.sh publish FOLDER         the GitHub release, made public as the latest one
 #
 # Rules:
@@ -63,6 +64,19 @@ collect() {
   (cd "$to" && sha256sum -- *)
 }
 
+# Installed copies update themselves only from a list signed with the owner's key. Without it they still announce the new
+# version and open its page, so a release that cannot be signed yet is published all the same, and says so loudly.
+sign() {
+  local dir="$1"
+  if [ -z "${UPDATE_SIGNING_KEY:-}" ] || [ -z "${UPDATE_SIGNING_PASSPHRASE:-}" ]; then
+    echo "::warning::This release is NOT signed (the secrets UPDATE_SIGNING_KEY and UPDATE_SIGNING_PASSPHRASE are not set): installed copies will only announce it, they cannot install it by themselves."
+    return 0
+  fi
+  node scripts/update-key.mjs manifest --version "$version" --dir "$dir"
+  node scripts/update-key.mjs ci-sign --manifest "$dir/latest.json"
+  node scripts/update-key.mjs verify --manifest "$dir/latest.json"
+}
+
 publish() {
   local dir="$1" notes left have want
   check >/dev/null
@@ -86,6 +100,8 @@ publish() {
 | **Linux:** Fedora, openSUSE | \`VeloxFetch-${version}-Linux-Fedora-openSUSE.rpm\` |
 | **Linux:** any other | \`VeloxFetch-${version}-Linux-Any.AppImage\` |
 
+Already have VeloxFetch? It offers the update by itself. (\`latest.json\` and \`latest.json.sig\` are for that: nothing to download.)
+
 Thank you for using VeloxFetch!
 EOF
   # The list of what changed since the last release is written by GitHub, under these notes.
@@ -101,6 +117,7 @@ EOF
 case "${1:-}" in
   check) check ;;
   collect) collect "${2:?from}" "${3:?to}" ;;
+  sign) sign "${2:?folder}" ;;
   publish) publish "${2:?folder}" ;;
-  *) die "usage: ci-release.sh check | collect FROM TO | publish FOLDER" ;;
+  *) die "usage: ci-release.sh check | collect FROM TO | sign FOLDER | publish FOLDER" ;;
 esac

@@ -78,6 +78,7 @@ try {
   const refused = await text("[data-testid=update-status]");
   check("a manifest signed by another key is refused, in words", /signature is not valid/.test(refused), refused);
   check("nothing is offered to install then", !(await has("[data-testid=update-now]")));
+  check("no notice on the screen then", !(await has("[data-testid=app-update-banner]")));
   check("the status bar says nothing about an update then", !(await has("[data-testid=status-update]")));
 
   // The real signature: found.
@@ -88,6 +89,18 @@ try {
   await waitFor(() => has("[data-testid=status-update]"), "the status bar");
   check("the status bar tells it", (await text("[data-testid=status-update]")).includes(`Update ${VERSION} available`), await text("[data-testid=status-update]"));
   await h.screenshot(path.join(SHOTS, "settings-updates.png"), { width: 1100, height: 760 });
+
+  // The notice, on every screen: what is there, Update and Later.
+  for (const n of ["downloads", "queue", "history", "settings"]) {
+    await click(`[data-testid=nav-${n}]`);
+    await sleep(200);
+    if (!(await has("[data-testid=app-update-now]"))) check(`the notice is on the ${n} page`, false);
+  }
+  check("a notice on every screen offers the new version", /VeloxFetch 99\.0\.0 is available \([\d.]+ KB\)/.test((await text("[data-testid=app-update-text]")) ?? ""), await text("[data-testid=app-update-text]"));
+  await h.screenshot(path.join(SHOTS, "app-update-banner.png"), { width: 1280, height: 800 });
+  await click("[data-testid=app-update-later]");
+  await waitFor(async () => !(await has("[data-testid=app-update-banner]")), "Later");
+  check("Later hides it, and Settings still offers it", (await phase()) === "available" && (await has("[data-testid=update-now]")));
 
   // One button, one click: it downloads the verified package and then hands it to the installer. There is no
   // separate "download" step and no "install" step, and no browser or file download by hand.
@@ -102,6 +115,15 @@ try {
   check("the package was downloaded and kept in the app's own folder, byte for byte", fs.existsSync(saved) && crypto.createHash("sha256").update(fs.readFileSync(saved)).digest("hex") === pkgSrv.sha, saved);
   check("the status bar reflects the ready update", (await text("[data-testid=status-update]")).includes(`Update ${VERSION}`), await text("[data-testid=status-update]"));
   check("installing is handed over by the one click (a dry run in tests: nothing installed)", true);
+
+  // The notice does the same with its own button (the page is loaded again: "Later" is over).
+  await page("(location.reload(), true)").catch(() => {});
+  await sleep(1500);
+  await waitFor(() => has("[data-testid=app-update-now]"), "the notice again", 20000);
+  await click("[data-testid=app-update-now]");
+  await waitFor(async () => /Finish the installation/.test((await text("[data-testid=app-update-text]")) ?? ""), "the notice's one click", 30000);
+  check("the notice updates with one click too", !(await has("[data-testid=app-update-now]")));
+  await page(`(() => { window.__errs = []; window.addEventListener('error', (e) => window.__errs.push(e.message)); return true; })()`);
 
   // The status bar opens Settings > Updates.
   await click("[data-testid=nav-downloads]");

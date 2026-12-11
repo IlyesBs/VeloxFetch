@@ -114,3 +114,35 @@ test("an incomplete draft is never made public; only the workflow's own leftover
   assert.equal(s.run(["publish", s.out], { DRAFT_BY: "github-actions[bot]" }).status, 0);
   assert.match(s.calls(), /release delete/);
 });
+
+test("the list installed copies update from: signed with the release's own names, or said loudly that it is not", { skip }, (t) => {
+  const s = setup(t);
+  s.run(["collect", s.artifacts, s.out]);
+  const none = s.run(["sign", s.out]);
+  assert.equal(none.status, 0);
+  assert.match(none.stdout, /::warning::This release is NOT signed/);
+  assert.deepEqual(fs.readdirSync(s.out).sort(), RELEASED);
+  // A throwaway key, as the owner's tool makes it, in a copy of the project that trusts it.
+  const proj = path.join(s.dir, "project");
+  for (const f of ["scripts/ci-release.sh", "scripts/update-key.mjs", "Cargo.toml"]) fs.cpSync(path.join(ROOT, f), path.join(proj, f));
+  const keys = path.join(proj, "apps", "desktop", "src-tauri", "update-keys.txt");
+  fs.mkdirSync(path.dirname(keys), { recursive: true });
+  const pass = "a throwaway passphrase";
+  const keyFile = path.join(s.dir, "key.json");
+  const made = spawnSync("python3", ["-I", path.join(ROOT, "tests/release/pty-run.py"), pass, "60", "node", path.join(proj, "scripts/update-key.mjs"), "generate", "--out", keyFile], { encoding: "utf8" });
+  assert.equal(made.status, 0, made.stdout);
+  const env = { PATH: process.env.PATH, GITHUB_REPOSITORY: "o/r", GITHUB_SHA: SHA, GITHUB_ACTIONS: "true", UPDATE_SIGNING_KEY: fs.readFileSync(keyFile, "utf8"), UPDATE_SIGNING_PASSPHRASE: pass };
+  const sign = (extra = {}) => spawnSync("bash", [path.join(proj, "scripts/ci-release.sh"), "sign", s.out], { encoding: "utf8", env: { ...env, ...extra } });
+  const r = sign();
+  assert.equal(r.status, 0, r.stderr);
+  const doc = JSON.parse(fs.readFileSync(path.join(s.out, "latest.json"), "utf8"));
+  assert.equal(doc.version, V);
+  assert.deepEqual(doc.packages.map((p) => p.target), ["linux-x86_64-appimage", "linux-x86_64-deb", "linux-x86_64-rpm", "windows-x86_64-nsis"]);
+  for (const p of doc.packages) assert.equal(p.url, `https://github.com/IlyesBs/VeloxFetch/releases/download/v${V}/${p.name}`);
+  for (const out of [r.stdout, r.stderr]) assert.ok(!out.includes(pass) && !out.includes("ciphertext"), "no secret in the log");
+  // A wrong passphrase, or outside GitHub: nothing is signed.
+  fs.rmSync(path.join(s.out, "latest.json.sig"));
+  assert.notEqual(sign({ UPDATE_SIGNING_PASSPHRASE: "another passphrase!!" }).status, 0);
+  assert.notEqual(sign({ GITHUB_ACTIONS: "" }).status, 0);
+  assert.ok(!fs.existsSync(path.join(s.out, "latest.json.sig")));
+});
