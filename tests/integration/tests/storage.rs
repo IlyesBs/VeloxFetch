@@ -697,3 +697,70 @@ async fn a_video_stream_uses_the_folder_remembered_for_videos() {
     }
     let _ = MediaStatus::Queued;
 }
+
+/// "VeloxFetch makes folders by itself, and I cannot tell when": a folder picked for one download holds the file
+/// itself, also when that folder is (or once was) the default one, or the kind has a remembered folder.
+#[tokio::test]
+async fn a_folder_picked_for_a_download_is_never_sorted_even_when_it_is_a_default_one() {
+    let e = env("exact", true).await;
+    e.m.set_organize(true).await.unwrap(); // the user's own choice: sorted in every default folder
+    let (old, new) = (folder(&e.base), folder(&e.base));
+    for f in [&old, &new] {
+        let t = e.m.register_pick(f).unwrap();
+        e.m.use_folder_as_default(t.token).await.unwrap();
+    }
+    let into = |dir: PathBuf, path: &'static str, start: bool| {
+        let (m, url) = (e.m.clone(), e.srv.url(path));
+        async move {
+            let token = m.register_pick(&dir).unwrap().token;
+            m.create_download(NewDownload { url, folder_token: Some(token), start: Some(start), ..Default::default() }).await.unwrap().id
+        }
+    };
+    // The folder that was the default before, and the one that is now.
+    for (dir, name) in [(&old, "/one.jpg"), (&new, "/two.jpg")] {
+        let d = done(&e.m, into(dir.clone(), name, true).await).await;
+        assert_eq!(rel(&d, dir), name.trim_start_matches('/'), "exactly there");
+        assert!(!dir.join("Images").exists(), "no folder is made");
+    }
+    // Not picked: sorted, as the user asked.
+    let d = get(&e, "/three.jpg").await;
+    assert_eq!(rel(&d, &new), "Images/three.jpg");
+    // Downloaded again: the same folder.
+    let id = e.m.list_downloads(ListFilter::default()).await.unwrap().iter().find(|d| d.filename == "two.jpg").unwrap().id;
+    std::fs::remove_file(new.join("two.jpg")).unwrap();
+    e.m.redownload(id).await.unwrap();
+    assert_eq!(rel(&done(&e.m, id).await, &new), "two.jpg");
+
+    // Waiting, over a restart, with a folder remembered for pictures meanwhile: still where it was sent.
+    let waiting = into(new.clone(), "/four.jpg", false).await;
+    let pictures = folder(&e.base);
+    let t = e.m.register_pick(&pictures).unwrap();
+    e.m.remember_picked_folder(FileKind::Image, t.token).await.unwrap();
+    e.m.shutdown().await;
+    let m2 = DownloadManager::new(config(&e.base, true)).await.unwrap();
+    m2.start_download(waiting).await.unwrap();
+    assert_eq!(rel(&done(&m2, waiting).await, &new), "four.jpg");
+    // Removed from the list: the note goes too.
+    m2.delete_download(waiting, false).await.unwrap();
+    let store = SqliteStore::open(e.base.join("state").join("velox.db")).unwrap();
+    let noted: Vec<i64> = serde_json::from_str(&store.get_setting("storage.exact").unwrap().unwrap()).unwrap();
+    assert!(!noted.contains(&waiting) && noted.len() == 2, "{noted:?}");
+}
+
+/// Sorting is the user's switch: choosing another folder, going back or restarting never turns it on or off.
+#[tokio::test]
+async fn choosing_a_folder_never_changes_the_sorting_switch() {
+    let e = env("switch", true).await;
+    let mine = folder(&e.base);
+    for on in [true, false] {
+        e.m.set_organize(on).await.unwrap();
+        let t = e.m.register_pick(&mine).unwrap();
+        assert_eq!(e.m.use_folder_as_default(t.token).await.unwrap().organize, on);
+        let name = if on { "/a.jpg" } else { "/b.jpg" };
+        assert_eq!(rel(&get(&e, name).await, &mine), if on { "Images/a.jpg" } else { "b.jpg" });
+        assert_eq!(e.m.reset_default_folder().await.unwrap().organize, on);
+    }
+    e.m.shutdown().await;
+    let m2 = DownloadManager::new(config(&e.base, true)).await.unwrap();
+    assert!(!m2.get_storage().organize, "kept over a restart");
+}

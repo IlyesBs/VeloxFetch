@@ -64,11 +64,39 @@ export function RememberFolder(props: {
   );
 }
 
-/** "remembered for <kind>" (or "not available") under the path the dialog shows when nothing was picked. */
-export function RememberedNote({ storage, kind, testid }: { storage: Storage | null; kind: FileKind | null; testid: string }) {
+/** What to say about the usual folder: sorted by type (into which folder), or straight in it. Pure, for the tests. */
+export function usualNote(storage: Storage | null, kind: FileKind | null, pathShown: boolean): { key: Key; vars: Record<string, string> } | null {
+  if (!storage) return null;
+  const folder = storage.folders.find((f) => f.kind === kind)?.folder;
+  if (storage.organize) return pathShown && folder ? { key: "folder.sorted", vars: { folder } } : { key: "folder.sortedIn", vars: { root: storage.root } };
+  return pathShown ? null : { key: "folder.direct", vars: { root: storage.root } };
+}
+
+/** Where a new file called `name` of this kind is saved, as Settings shows it. */
+export function exampleFor(storage: Storage, kind: FileKind, name: string): string {
+  const sep = storage.root.includes("\\") ? "\\" : "/";
+  const join = (...p: string[]) => p.map((x, i) => (i < p.length - 1 ? x.replace(/[\\/]+$/, "") : x)).join(sep);
+  const f = storage.folders.find((x) => x.kind === kind);
+  if (f?.remembered && f.rememberedAvailable) return join(f.remembered, name);
+  return storage.organize && f ? join(storage.root, f.folder, name) : join(storage.root, name);
+}
+
+/**
+ * Under the folder the dialog shows when nothing was picked, why it is that one: "remembered for <kind>" (or "not
+ * available"), or the folder VeloxFetch makes for its type. `pathShown`: the dialog already shows the whole path.
+ */
+export function RememberedNote({ storage, kind, testid, pathShown = false }: { storage: Storage | null; kind: FileKind | null; testid: string; pathShown?: boolean }) {
   const t = useT();
   const r = rememberedFor(storage, kind);
-  if (!r || !kind) return null;
+  if (!r || !kind) {
+    const note = usualNote(storage, kind, pathShown);
+    if (!note) return null;
+    return (
+      <p className="break-words text-xs text-dim" data-testid={`${testid}-usual`}>
+        {t(note.key, note.vars)}
+      </p>
+    );
+  }
   return (
     <p className="text-xs text-dim" data-testid={testid}>
       {r.available ? t("folder.remembered", { kind: t(KIND_LABEL[kind]) }) : t("folder.rememberedGone", { kind: t(KIND_LABEL[kind]) })}
