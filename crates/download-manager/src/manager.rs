@@ -465,6 +465,9 @@ impl DownloadManager {
         };
         let picked = req.folder_token.is_some().then(|| rec.destination.clone());
         let id = self.save(&rec).await?;
+        if picked.is_some() {
+            self.note_exact(id, true).await;
+        }
         if let (Some(kind), Some(folder)) = (req.remember_for, picked) {
             self.remember_for_kind(kind, &folder).await;
         }
@@ -650,7 +653,13 @@ impl DownloadManager {
             let _ = tokio::fs::remove_file(part_path(&rec.destination)).await;
         }
         // The same folder while it is still allowed; else the download folder (the engine creates it if needed).
-        rec.destination = old_dir.filter(|d| self.inner.roots.check(d).is_ok()).unwrap_or_else(|| self.download_root());
+        rec.destination = match old_dir.filter(|d| self.inner.roots.check(d).is_ok()) {
+            Some(dir) => dir,
+            None => {
+                self.note_exact(id, false).await;
+                self.download_root()
+            }
+        };
         rec.total_size = None;
         rec.downloaded = 0;
         rec.segments.clear();
@@ -691,6 +700,7 @@ impl DownloadManager {
         self.inner.trackers.lock().unwrap().remove(&id);
         self.remember_diagnosis(id, None);
         self.forget_placement(id);
+        self.note_exact(id, false).await;
         self.emit(ManagerEvent::Removed { id });
         Ok(())
     }

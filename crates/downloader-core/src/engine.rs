@@ -607,7 +607,8 @@ impl Drop for Checkpointer {
 /// to sort downloads into Video / Audio / Documents / ... . `base` is the folder the download was queued
 /// for; the answer must be `base` itself or a folder below it.
 pub trait Placement: Send + Sync {
-    fn folder_for(&self, base: &Path, filename: &str, content_type: Option<&str>) -> PathBuf;
+    /// `id`: the download's number in the list (`None` for one that is not in it).
+    fn folder_for(&self, id: Option<i64>, base: &Path, filename: &str, content_type: Option<&str>) -> PathBuf;
 }
 
 #[derive(Clone)]
@@ -763,9 +764,9 @@ impl Downloader {
         self.client.read().unwrap_or_else(|p| p.into_inner()).clone()
     }
 
-    fn place(&self, base: &Path, name: &str, content_type: Option<&str>) -> PathBuf {
+    fn place(&self, id: Option<i64>, base: &Path, name: &str, content_type: Option<&str>) -> PathBuf {
         match &self.placement {
-            Some(p) => p.folder_for(base, name, content_type),
+            Some(p) => p.folder_for(id, base, name, content_type),
             None => base.to_path_buf(),
         }
     }
@@ -1017,7 +1018,7 @@ impl Downloader {
                 if web_page_instead_of_file(&info, &name) {
                     return Err(DownloadError::WebPageInsteadOfFile(name));
                 }
-                let dir = self.place(&rec.destination, &name, info.content_type.as_deref());
+                let dir = self.place(rec.id, &rec.destination, &name, info.content_type.as_deref());
                 self.confine(&dir)?;
                 tokio::fs::create_dir_all(&dir).await?;
                 let (dest, name) = if req.overwrite {
@@ -1070,7 +1071,7 @@ impl Downloader {
                 if web_page_instead_of_file(&info, &name) {
                     return Err(DownloadError::WebPageInsteadOfFile(name));
                 }
-                let dir = self.place(&req.dest_dir, &name, info.content_type.as_deref());
+                let dir = self.place(None, &req.dest_dir, &name, info.content_type.as_deref());
                 self.confine(&dir)?;
                 tokio::fs::create_dir_all(&dir).await?;
                 let (dest, name) = if req.overwrite {

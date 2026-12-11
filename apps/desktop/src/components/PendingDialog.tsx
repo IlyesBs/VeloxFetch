@@ -195,7 +195,7 @@ function Card({ p, waiting }: { p: PendingDownload; waiting: number }) {
               <RememberFolder testid="pending-remember" kind={p.fileKind} checked={remember} onChange={setRemember} disabled={busy} />
             </div>
           ) : (
-            <RememberedNote storage={storage} kind={p.fileKind} testid="pending-remembered" />
+            <RememberedNote storage={storage} kind={p.fileKind} testid="pending-remembered" pathShown />
           )}
         </Row>
       </dl>

@@ -5,7 +5,8 @@
 //! * A **single download** can be sent to another folder through the confirmation dialog or the Add dialog.
 //! * **Sorting by type** (optional): a new file queued for a default folder is put in a sub-folder chosen from
 //!   what it is - `Video`, `Audio`, `Images`, `Documents`, `Archives`, `Programs`, `Other` (the names can be changed).
-//!   A file the user sent to a folder of their own is put exactly there, and so is one with a sub-folder given.
+//!   A file the user sent to a folder of their own is put exactly there (also when that folder is, or once was, the
+//!   default one: what was picked is noted per download, `exact`), and so is one with a sub-folder given.
 //! * **A remembered folder per kind** (optional): when the user picks a folder for a download and ticks "Remember
 //!   this folder for <kind>", new files of that kind queued for a default folder go there instead (exactly there,
 //!   not sorted). Each kind has its own; it is checked (exists, writable, allowed) every time it is used, and a
@@ -14,7 +15,7 @@
 //! The web view never sends a path. A folder is chosen in a **native dialog** owned by the desktop shell, which
 //! hands the answer to [`DownloadManager::register_pick`]; the UI only ever holds the returned token.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use downloader_core::{FileKind, Placement};
 
@@ -26,6 +27,7 @@ const SORTABLE_KEY: &str = "storage.sortable";
 const ORGANIZE_KEY: &str = "organize.enabled";
 const NAMES_KEY: &str = "organize.names";
 const KIND_FOLDERS_KEY: &str = "storage.kind_folders";
+const EXACT_KEY: &str = "storage.exact";
 /// Folders remembered (each was picked by the user in a native dialog).
 const MAX_FOLDERS: usize = 32;
 /// Picks kept in memory for the UI to refer to.
@@ -39,6 +41,8 @@ pub(super) struct Storage {
     /// Every folder that was the default at some time: a queued download is sorted inside the one it was queued for.
     pub sortable: Vec<PathBuf>,
     pub organize: bool,
+    /// Downloads whose folder was picked for them: never sorted, wherever that folder is.
+    exact: BTreeSet<i64>,
     /// Folder names the user changed (absent = the default name).
     pub names: BTreeMap<FileKind, String>,
     /// The folder remembered for each kind (absent = the usual place).
@@ -118,6 +122,14 @@ impl Storage {
             Some("false") => false,
             _ => cfg.organize_default,
         };
+        let mut exact: BTreeSet<i64> =
+            store.get_setting(EXACT_KEY).ok().flatten().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+        if !exact.is_empty() {
+            if let Ok(records) = store.list() {
+                let known: BTreeSet<i64> = records.iter().filter_map(|r| r.id).collect();
+                exact.retain(|id| known.contains(id));
+            }
+        }
         let mut names = BTreeMap::new();
         if let Some(map) =
             store.get_setting(NAMES_KEY).ok().flatten().and_then(|s| serde_json::from_str::<BTreeMap<String, String>>(&s).ok())
@@ -140,7 +152,7 @@ impl Storage {
             }
         }
         let protect = protected_folders(cfg);
-        Storage { root, app_default, sortable, organize, names, remembered, protect, picks: HashMap::new(), next_pick: 0 }
+        Storage { root, app_default, sortable, organize, exact, names, remembered, protect, picks: HashMap::new(), next_pick: 0 }
     }
 
     /// Every folder that may be written to when the app starts: the remembered ones plus the default ones.
@@ -188,8 +200,12 @@ impl Storage {
 pub(super) struct Sorter(pub Arc<Mutex<Storage>>);
 
 impl Placement for Sorter {
-    fn folder_for(&self, base: &Path, filename: &str, content_type: Option<&str>) -> PathBuf {
-        self.0.lock().unwrap_or_else(|p| p.into_inner()).folder_for(base, filename, content_type)
+    fn folder_for(&self, id: Option<i64>, base: &Path, filename: &str, content_type: Option<&str>) -> PathBuf {
+        let s = self.0.lock().unwrap_or_else(|p| p.into_inner());
+        if id.is_some_and(|id| s.exact.contains(&id)) {
+            return base.to_path_buf();
+        }
+        s.folder_for(base, filename, content_type)
     }
 }
 
@@ -304,6 +320,22 @@ impl DownloadManager {
             self.persist_folders().await?;
         }
         Ok(())
+    }
+
+    /// This download's folder was picked for it (`true`), or it goes to the usual place (`false`). Noted before it can
+    /// start; a choice that cannot be stored still holds until the app closes (it is logged).
+    pub(super) async fn note_exact(&self, id: i64, exact: bool) {
+        let json = {
+            let mut s = self.storage();
+            let changed = if exact { s.exact.insert(id) } else { s.exact.remove(&id) };
+            if !changed {
+                return;
+            }
+            serde_json::to_string(&s.exact).unwrap_or_else(|_| "[]".into())
+        };
+        if let Err(e) = self.put_setting(EXACT_KEY, json).await {
+            tracing::warn!(error = %e, "could not note that this download's folder was picked");
+        }
     }
 
     /// Make the picked folder the default for new downloads.

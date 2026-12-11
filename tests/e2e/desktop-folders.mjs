@@ -58,6 +58,7 @@ async function get(name) {
 const folderA = fs.mkdtempSync(path.join(os.tmpdir(), "velox-e2e-folderA-"));
 const folderB = fs.mkdtempSync(path.join(os.tmpdir(), "velox-e2e-folderB-"));
 const folderC = fs.mkdtempSync(path.join(os.tmpdir(), "velox-e2e-folderC-"));
+const folderD = fs.mkdtempSync(path.join(os.tmpdir(), "velox-e2e-folderD-"));
 
 try {
   await h.launch();
@@ -70,6 +71,37 @@ try {
   check("Settings shows the download folder", (await text("[data-testid=storage-root]")) === h.root, await text("[data-testid=storage-root]"));
   check("sorting by type is on by default in the app", (await ev("document.querySelector('[data-testid=organize-toggle]').checked")) === true);
   check("'use the usual folder' is disabled while the usual folder is in use", (await ev("document.querySelector('[data-testid=storage-reset]').disabled")) === true);
+
+  const example = (kind) => text(`[data-testid=folder-example-${kind}]`);
+  check("Settings shows where a picture goes: the folder made for its type", (await example("image")) === path.join(h.root, "Images", "1.jpg"), await example("image"));
+
+  // ============================================================ a chosen folder: the sorting switch stays as the user left it
+  const choose = async (dir) => {
+    await clearToasts();
+    answer(dir);
+    await click("[data-testid=storage-change]");
+    await waitFor(async () => (await text("[data-testid=storage-root]")) === real(dir), "chosen folder shown");
+  };
+  const usual = async () => {
+    await click("[data-testid=storage-reset]");
+    await waitFor(async () => (await text("[data-testid=storage-root]")) === h.root, "usual folder again");
+  };
+  const sorting = () => ev("document.querySelector('[data-testid=organize-toggle]').checked");
+  await choose(folderD);
+  check("sorting on: choosing a folder keeps it on, and says that folders are made in it", (await sorting()) === true && /a folder for each type/.test((await toasts()) ?? ""), await toasts());
+  check("the example shows it", (await example("image")) === path.join(real(folderD), "Images", "1.jpg"), await example("image"));
+  await usual();
+  await click("[data-testid=organize-toggle]");
+  await waitFor(async () => (await sorting()) === false, "sorting off");
+  check("sorting off: the example is straight in the folder", (await example("image")) === path.join(h.root, "1.jpg"), await example("image"));
+  await choose(folderD);
+  check("sorting off: choosing a folder keeps it off, and says that no folders are made", (await sorting()) === false && /No folders are made in it/.test((await toasts()) ?? ""), await toasts());
+  await get("direct.png");
+  check("the file is straight in the chosen folder", tree(folderD).join() === "direct.png", tree(folderD).join());
+  await usual();
+  check("back in the usual folder, the switch is still off", (await sorting()) === false);
+  await click("[data-testid=organize-toggle]");
+  await waitFor(async () => (await sorting()) === true, "sorting on again");
 
   for (const n of ["song.mp3", "paper.pdf", "setup.exe", "clip.mkv", "photo.png", "bundle.zip", "mystery.xyz"]) await get(n);
   const sorted = tree(h.root);
@@ -206,7 +238,7 @@ try {
 } finally {
   srv.close();
   await h.cleanup();
-  for (const d of [folderA, folderB, folderC]) fs.rmSync(d, { recursive: true, force: true });
+  for (const d of [folderA, folderB, folderC, folderD]) fs.rmSync(d, { recursive: true, force: true });
   fs.rmSync(answerFile, { force: true });
 }
 finish();

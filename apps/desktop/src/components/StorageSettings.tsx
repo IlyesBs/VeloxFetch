@@ -6,7 +6,14 @@ import { Rich } from "../ui/rich";
 import type { FileKind, Storage } from "../types";
 import { Icon } from "../ui/icons";
 import { Panel } from "../ui/primitives";
-import { KIND_LABEL } from "./RememberFolder";
+import { exampleFor, KIND_LABEL } from "./RememberFolder";
+
+/** One file of three kinds, to show where it would be saved. */
+const EXAMPLES: [FileKind, string][] = [
+  ["image", "1.jpg"],
+  ["video", "2.mp4"],
+  ["program", "3.exe"],
+];
 
 /**
  * Where downloads go: the folder (chosen in the system's own folder dialog, never typed here) and whether
@@ -36,7 +43,7 @@ export function StorageSettings() {
     const next = await act(() => api.chooseDownloadFolder());
     if (next) {
       adopt(next);
-      store.toast("info", t("store.chosen"));
+      store.toast("info", t(next.organize ? "store.chosenSorted" : "store.chosenDirect"));
     }
   };
   const reset = async () => {
@@ -67,6 +74,9 @@ export function StorageSettings() {
     if (next) adopt(next);
   };
 
+  /** A type folder's name as it is saved (not what is being typed below). */
+  const saved = (kind: FileKind, usual: string) => state?.folders.find((f) => f.kind === kind)?.folder ?? usual;
+
   return (
     <Panel title={t("store.title")} hint={t("store.hint")}>
       <p className="text-xs text-dim">{t("store.saveIn")}</p>
@@ -92,9 +102,29 @@ export function StorageSettings() {
         <input type="checkbox" data-testid="organize-toggle" checked={state?.organize ?? false} disabled={!state} onChange={(e) => void toggle(e.target.checked)} />
         {t("store.sort")}
       </label>
-      <p className="mt-1 text-xs text-dim">
-        <Rich text={t("store.sortHow", { audio: names.audio ?? "Audio", doc: names.document ?? "Documents", prog: names.program ?? "Programs" })} />
+      <p className="mt-1 text-xs text-dim" data-testid="organize-how">
+        {state?.organize === false ? (
+          t("store.directHow")
+        ) : (
+          <Rich text={t("store.sortHow", { image: saved("image", "Images"), video: saved("video", "Video"), prog: saved("program", "Programs") })} />
+        )}
       </p>
+      {state && (
+        <div className="mt-2 rounded-lg border border-line px-2.5 py-2 text-xs" data-testid="folder-examples">
+          <p className="text-dim">{t("store.sortedNow")}</p>
+          <ul className="mt-1 space-y-0.5">
+            {EXAMPLES.map(([kind, name]) => (
+              <li key={kind} className="flex gap-2">
+                <span className="w-28 shrink-0 text-dim">{t(KIND_LABEL[kind])}</span>
+                {/* A path reads left to right in every language. */}
+                <span dir="ltr" className="min-w-0 flex-1 break-all text-start" data-testid={`folder-example-${kind}`}>
+                  {exampleFor(state, kind, name)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <div className="mt-4" data-testid="kind-folders">
         <p className="text-xs font-medium text-dim">{t("store.kindFolders")}</p>
