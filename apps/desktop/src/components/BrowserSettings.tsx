@@ -8,6 +8,7 @@ import { useT, type Key } from "../i18n";
 import { Icon } from "../ui/icons";
 import { Panel } from "../ui/primitives";
 import { Rich } from "../ui/rich";
+import { LeaveToBrowser } from "./LeaveToBrowser";
 
 const LABEL: Record<BrowserName, Key> = { chrome: "br.chrome", edge: "br.edge", brave: "br.brave", firefox: "br.firefox" };
 
@@ -177,6 +178,8 @@ export function BrowserSettings() {
         </span>
       </label>
       <p className="mt-1 ps-6 text-xs text-dim">{t("br.barDelay")}</p>
+
+      <LeaveToBrowser value={state.leave} onChange={(leave) => setState((s) => s && { ...s, leave })} />
 
       {installed && (
         <ol className="selectable mt-4 list-decimal space-y-1.5 rounded-xl border border-line bg-raised p-3.5 ps-8 text-xs" data-testid="extension-steps">

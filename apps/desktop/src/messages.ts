@@ -6,6 +6,8 @@ import type { Key } from "./i18n";
 
 export const MESSAGES: Record<string, Key> = {
   "a built-in profile cannot be changed: duplicate it first": "msg.a_built_in_profile_cannot_be_changed_duplicate_i",
+  "a file type is letters and digits only, like iso or srt": "msg.a_file_type_is_letters_and_digits_only_like_iso",
+  "too many file types: 50 at most": "msg.too_many_file_types_50_at_most",
   "a letter range must use one case, like [a-e] or [A-E]": "msg.a_letter_range_must_use_one_case_like_a_e_or_a_e",
   "a new link is already being checked for this download": "msg.a_new_link_is_already_being_checked_for_this_dow",
   "another profile has that name": "msg.another_profile_has_that_name",

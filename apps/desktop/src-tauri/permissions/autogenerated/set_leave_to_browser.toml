@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-leave-to-browser"
+description = "Enables the set_leave_to_browser command without any pre-configured scope."
+commands.allow = ["set_leave_to_browser"]
+
+[[permission]]
+identifier = "deny-set-leave-to-browser"
+description = "Denies the set_leave_to_browser command without any pre-configured scope."
+commands.deny = ["set_leave_to_browser"]

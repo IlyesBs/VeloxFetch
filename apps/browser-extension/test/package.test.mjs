@@ -83,7 +83,7 @@ test("no source file can evaluate or inject strings as code or markup", () => {
 });
 
 test("the extension has exactly one way out: the native host", () => {
-  const src = ["background.js", "popup.js", "videobar.js", "lib/media.js"].map((f) => readFileSync(join(root, "src", f), "utf8")).join("\n");
+  const src = ["background.js", "popup.js", "videobar.js", "browserkey.js", "lib/media.js"].map((f) => readFileSync(join(root, "src", f), "utf8")).join("\n");
   for (const re of [/\bfetch\s*\(/, /XMLHttpRequest/, /WebSocket/, /sendBeacon/, /EventSource/, /tabs\.create/, /windows\.create/, /tabs\.update/]) {
     assert.ok(!re.test(src), `unexpected ${re}`);
   }
@@ -93,13 +93,14 @@ test("the extension has exactly one way out: the native host", () => {
 test("the video bar is registered at run time only, in top frames, and only from our own file", () => {
   const bg = readFileSync(join(root, "src", "background.js"), "utf8");
   const calls = bg.match(/registerContentScripts\(\[\{.*?\}\]\)/g) ?? [];
-  assert.equal(calls.length, 1, "exactly one registration");
-  assert.match(calls[0], /js: \["videobar\.js"\]/);
-  assert.match(calls[0], /allFrames: false/);
+  assert.equal(calls.length, 2, "the video bar and the Shift key, nothing else");
+  const bar = calls.find((c) => /videobar/.test(c));
+  assert.match(bar, /js: \["videobar\.js"\]/);
+  assert.match(bar, /allFrames: false/);
+  assert.match(calls.find((c) => c !== bar), /js: \["browserkey\.js"\]/);
   // Besides the registration, only the pages already open when it is registered get the same file.
   const injections = bg.match(/executeScript\([^;]*/g) ?? [];
-  assert.equal(injections.length, 1, "one injection, for the open tabs");
-  assert.match(injections[0], /files: \["videobar\.js"\]/);
+  assert.deepEqual(injections.map((i) => /files: \["([a-z]+\.js)"\]/.exec(i)?.[1]).sort(), ["browserkey.js", "videobar.js"], "one injection each, for the open tabs");
   assert.match(bg, /registerContentScripts\(\[\{.*?\}\]\)\.then\(injectOpenTabs\)/);
   // It is only registered while the popup's setting AND VeloxFetch's own switch are on AND the browser granted the permission.
   assert.match(bg, /detectOn = r\[0\]\.detectVideos && r\[0\]\.appVideoBar && r\[1\]/);
@@ -135,4 +136,17 @@ test("the site lists are the same in the extension, the app and the UI", async (
   const uiLists = [...between(ui, "const PLAYLIST_PAGES", "];").matchAll(/\["([^"]+)", \[([^\]]*)\]\]/g)].map((m) => [m[1], [...m[2].matchAll(/"([^"]+)"/g)].map((x) => x[1])]);
   assert.ok(rustLists.length >= 2);
   assert.deepEqual(uiLists, rustLists);
+});
+
+test("the Shift key script only listens: real clicks, no change to the page, nothing read but the clicked link", () => {
+  const key = readFileSync(join(root, "src", "browserkey.js"), "utf8");
+  const code = key.replace(/\/\*[\s\S]*?\*\//g, "");
+  assert.match(code, /!event\.isTrusted \|\| !event\.shiftKey/);
+  assert.deepEqual(code.match(/type: "[a-z:]+"/g), ['type: "key:browser"']);
+  assert.deepEqual(code.match(/addEventListener\(\s*"[a-z]+"/g)?.map((s) => /"([a-z]+)"/.exec(s)[1]), ["click"]);
+  for (const re of [/preventDefault/, /stopPropagation/, /stopImmediatePropagation/, /document\b/, /createElement/, /\.value\b/, /cookie/i, /storage/, /onMessage/]) {
+    assert.ok(!re.test(code), `it must not use ${re}`);
+  }
+  const bg = readFileSync(join(root, "src", "background.js"), "utf8");
+  assert.match(bg, /var on = r\[0\]\.intercept && r\[1\] === true/, "only while downloads are taken over, with site access");
 });

@@ -951,6 +951,13 @@
   "br.confirm": "Ask me before a download from the browser starts (shows the file's details with Start / Cancel)",
   "br.bar": "Show a <b>Download video</b> bar over videos in the browser (you choose the quality in VeloxFetch)",
   "br.barDelay": "The browser picks up a change within a minute, or at once when you open the extension's window.",
+  "leave.title": "Leave these files to the browser",
+  "leave.hint": "VeloxFetch downloads every kind of file. Tick only what you want the browser to keep: VeloxFetch then does not step in. What you send on purpose, with a right click or the Download video bar, still comes to VeloxFetch.",
+  "leave.torrent": "Torrent files",
+  "leave.more": "Other file types, by their ending",
+  "leave.save": "Save",
+  "leave.saved": "Saved. The browser follows it within a minute.",
+  "leave.shift": "For one download only: hold <b>Shift</b> while you click the link, and the browser downloads it (needs version 2.1.0 or newer of the browser extension).",
   "br.stConnected": "VeloxFetch is connected to {browser} and opened it on its extensions page.",
   "br.stConnectedOpenYourself": "VeloxFetch is connected to {browser}. Open the browser yourself and go to its extensions page.",
   "br.stFirefox": "Click <b>Load Temporary Add-on…</b> and choose <b>manifest.json</b> in the folder below. (Firefox forgets temporary add-ons when it closes.)",
@@ -1645,6 +1652,8 @@
   "msg.too_many_videos": "too many videos",
   "msg.a_video_was_chosen_twice": "a video was chosen twice",
   "msg.unknown_video": "unknown video",
+  "msg.a_file_type_is_letters_and_digits_only_like_iso": "a file type is letters and digits only, like iso or srt",
+  "msg.too_many_file_types_50_at_most": "too many file types: 50 at most",
   "msg.this_video_cannot_be_downloaded_private_members_": "this video cannot be downloaded (private, members only or live)",
   "msg.unknown_quality": "unknown quality"
 }

@@ -95,6 +95,19 @@ const PROGRAM: &[&str] = &[
     "app",
 ];
 
+/// The file endings that make a file this kind (none for [`FileKind::Other`]: everything not listed).
+pub fn extensions(kind: FileKind) -> &'static [&'static str] {
+    match kind {
+        FileKind::Video => VIDEO,
+        FileKind::Audio => AUDIO,
+        FileKind::Image => IMAGE,
+        FileKind::Document => DOCUMENT,
+        FileKind::Archive => ARCHIVE,
+        FileKind::Program => PROGRAM,
+        FileKind::Other => &[],
+    }
+}
+
 fn by_extension(name: &str) -> Option<FileKind> {
     let ext = name.rsplit_once('.')?.1.trim().to_ascii_lowercase();
     if ext.is_empty() || ext.len() > 12 {

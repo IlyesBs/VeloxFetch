@@ -24,6 +24,7 @@ mod multinet;
 mod network;
 mod recovery;
 pub(crate) use recovery::{DELAYS as RECOVERY_DELAYS, MAX_TRIES as RECOVERY_MAX_TRIES};
+mod leave;
 mod pending;
 mod preview;
 mod profiles;
