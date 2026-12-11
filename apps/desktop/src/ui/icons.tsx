@@ -2,6 +2,7 @@ import type { SVGProps } from "react";
 
 // Inline SVG icons (no icon font / remote assets: the CSP allows only 'self').
 const PATHS = {
+  help: "M9.2 9.2a2.9 2.9 0 1 1 4.3 2.6c-.9.5-1.5 1.1-1.5 2.1v.3M12 17.2h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z",
   download: "M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14",
   pause: "M9 5v14M15 5v14",
   play: "M8 5.5v13l11-6.5z",

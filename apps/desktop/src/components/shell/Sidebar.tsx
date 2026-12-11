@@ -5,7 +5,7 @@ import { setPrefs } from "../../prefs";
 import { Icon, Logo, type IconName } from "../../ui/icons";
 import { ThrottleHud } from "../ThrottleHud";
 
-export type RouteName = "downloads" | "active" | "queue" | "completed" | "history" | "settings";
+export type RouteName = "downloads" | "active" | "queue" | "completed" | "history" | "settings" | "help";
 /** What the sidebar's rows lead to: each row has its own view. */
 export type NavTarget = RouteName;
 

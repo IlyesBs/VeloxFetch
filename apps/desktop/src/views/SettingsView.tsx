@@ -53,6 +53,7 @@ export const SHORTCUTS: { keys: string[]; what: Key }[] = [
   { keys: ["Ctrl", "3"], what: "nav.history" },
   { keys: ["Ctrl", ","], what: "nav.settings" },
   { keys: ["Ctrl", "G"], what: "keys.game" },
+  { keys: ["F1"], what: "keys.help" },
   { keys: ["Esc"], what: "keys.esc" },
 ];
 
