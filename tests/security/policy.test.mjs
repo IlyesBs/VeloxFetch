@@ -1010,6 +1010,18 @@ test("linux packages: media plugins never block the install, the AppImage never 
   }
 });
 
+test("the desktop and extension icons are the app's logo", () => {
+  const shape = (s) => [...s.matchAll(/<path d="(M3\.5 5\.5[^"]*|M10 5\.5[^"]*)"/g)].map((m) => m[1]);
+  const inApp = shape(read("apps", "desktop", "src", "ui", "icons.tsx"));
+  assert.equal(inApp.length, 2);
+  assert.deepEqual(shape(read("apps", "desktop", "src-tauri", "icons", "logo.svg")), inApp, "logo.svg is the logo the app shows");
+  // Each file is a picture of the size its name says (PNG header: width and height).
+  const size = (...p) => { const b = fs.readFileSync(path.join(ROOT, ...p)); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
+  const app = ["apps", "desktop", "src-tauri", "icons"];
+  for (const [file, n] of [["32x32.png", 32], ["128x128.png", 128], ["128x128@2x.png", 256], ["icon.png", 512]]) assert.deepEqual(size(...app, file), [n, n], file);
+  for (const n of [32, 128]) assert.deepEqual(size("apps", "browser-extension", "src", "icons", `${n}.png`), [n, n]);
+});
+
 test("one version everywhere (the updater compares it; the extension reports it)", () => {
   const v = read("Cargo.toml").match(/^version = "([^"]+)"/m)[1];
   assert.match(v, /^\d+\.\d+\.\d+$/, "x.y.z only: the updater refuses anything else");
