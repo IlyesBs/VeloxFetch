@@ -246,6 +246,14 @@ test("CI runs every security step, from a locked dependency set, on Windows and 
   assert.doesNotMatch(publish, /--clobber|gh release upload|git push|git tag/);
   assert.match(ci, /--locked/, "builds must not update the lockfile");
   assert.match(read("scripts", "build-release.sh"), /cargo build --release --locked/);
+  // The browser extension goes to the stores by hand: never packed or published by the workflow.
+  assert.match(build, /build-release\.sh --skip-gate --release-files-only/);
+  assert.match(read("scripts", "package-release.mjs"), /if \(!releaseFilesOnly\) \{\s*\n\s*writeZip\(path\.join\(REL, "VeloxFetch-extension-chromium\.zip"\)/);
+  assert.doesNotMatch(read("scripts", "ci-release.sh"), /extension|\.msi/i);
+  // The same fixed Rust in both: a new one must never change a release by itself.
+  const rust = [ci, build].map((wf) => wf.match(/^  RUST_VERSION: "(\d+\.\d+\.\d+)"$/m)?.[1]);
+  assert.ok(rust[0] && rust[0] === rust[1], `Rust versions: ${rust}`);
+  for (const wf of [ci, build]) assert.equal((wf.match(/dtolnay\/rust-toolchain@/g) ?? []).length, (wf.match(/toolchain: \$\{\{ env\.RUST_VERSION \}\}/g) ?? []).length);
   for (const wf of [ci, build]) {
     assert.doesNotMatch(wf, /pull_request_target/, "untrusted pull requests must never run with secrets");
     assert.match(wf, /permissions:\s*\n\s*contents:\s*read/, "the workflow token is read-only by default");

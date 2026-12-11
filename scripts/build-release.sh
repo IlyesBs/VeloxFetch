@@ -5,6 +5,8 @@
 #
 #   --skip-install   do not run `npm ci` (the node_modules folders are already there)
 #   --skip-gate      build and package only, no security gate
+#   --release-files-only  only the files of the release page: no extension zips, no portable copy for Linux (the Build
+#                    workflow; the extension for the stores is made by a build without this option)
 #   --quick-gate     run the gate's quick mode (lint, policy, audits) instead of the full one
 #
 # Produces in release/:
@@ -48,12 +50,14 @@ cd "$ROOT"
 
 install=1
 gate=full
+package_args=()
 auto=1
 for a in "$@"; do
   case "$a" in
     --skip-install) install=0 ;;
     --skip-gate) gate=none ;;
     --quick-gate) gate=quick ;;
+    --release-files-only) package_args=(--release-files-only) ;;
     --no-auto-setup) auto=0 ;;
     -h|--help) sed -n '2,25p' "$0"; exit 0 ;;
     *) echo "unknown option: $a (see --help)" >&2; exit 2 ;;
@@ -398,7 +402,7 @@ if [ "$os" = macos ]; then
 fi
 
 step "Packaging release/ (installer, portable zip, extension zips, SHA256SUMS.txt)"
-node scripts/package-release.mjs
+node scripts/package-release.mjs ${package_args[@]+"${package_args[@]}"}
 
 step "Verifying the checksums"
 if command -v sha256sum >/dev/null 2>&1; then

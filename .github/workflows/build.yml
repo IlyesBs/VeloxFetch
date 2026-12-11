@@ -6,6 +6,8 @@
 #   * From `main`, all systems, "publish" on: when every system is built, the packages are published by themselves as
 #     the latest GitHub release (tag v<version of Cargo.toml>). One failed system, or a version already published:
 #     nothing is published. Raise the version before publishing.
+#     Published: the Windows setup and portable zip, the .deb, the .rpm and the AppImage. Not the browser extension: the
+#     owner builds it on their own computer and uploads it to the stores.
 #   * Anything else (another branch, one system, "publish" off): only builds; the installers are in the run's artifacts.
 #
 # Every third-party action is pinned to a full commit hash. The token is read-only unless a job asks for more.
@@ -38,6 +40,9 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
+  # A fixed version, never "the newest": 1.100 moved the folders the packager copies files into, and the Linux build broke
+  # on its own ("Is a directory"). Raise it on purpose, here and in the other workflow, after a local build with it.
+  RUST_VERSION: "1.99.1"
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
 
@@ -92,6 +97,8 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
       - uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2.7.8
         with:
           key: release-${{ matrix.name }}
@@ -118,7 +125,7 @@ jobs:
           "WINDOWS_CERTIFICATE_THUMBPRINT=$($cert.Thumbprint)" | Out-File -FilePath $env:GITHUB_ENV -Append
       - name: Build the release
         shell: bash
-        run: bash scripts/build-release.sh --skip-gate
+        run: bash scripts/build-release.sh --skip-gate --release-files-only
       - name: Artifact name (a branch like feature/x cannot have "/" in it)
         id: ref
         shell: bash
