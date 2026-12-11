@@ -264,6 +264,15 @@ body,
   height: 100%;
 }
 
+/* The window itself never scrolls, only the areas inside it. Anything placed outside them (a label for screen readers
+   deep in Settings) made the page taller than the window, and going to a section then scrolled the title bar away (2.1.0).
+   `clip` cannot be scrolled, even by code; `hidden` is for web views without it (see also nativeFeel.ts). */
+#root {
+  position: relative;
+  overflow: hidden;
+  overflow: clip;
+}
+
 body {
   @apply bg-canvas text-fg font-sans text-sm antialiased;
   overflow: hidden;

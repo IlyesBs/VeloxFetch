@@ -42,9 +42,8 @@ export function LeaveToBrowser({ value, onChange }: { value: Leave; onChange: (n
   const toggle = (g: LeaveGroup, on: boolean) => void save({ ...value, groups: on ? [...value.groups, g] : value.groups.filter((x) => x !== g) });
 
   return (
-    <fieldset className="mt-4 border-t border-line pt-4" data-testid="leave-to-browser">
-      <legend className="sr-only">{t("leave.title")}</legend>
-      <p className="text-[13px] font-medium" aria-hidden="true">
+    <fieldset className="mt-4 border-t border-line pt-4" aria-labelledby="leave-title" data-testid="leave-to-browser">
+      <p id="leave-title" className="text-[13px] font-medium">
         {t("leave.title")}
       </p>
       <p className="mt-0.5 text-xs text-dim">{t("leave.hint")}</p>
