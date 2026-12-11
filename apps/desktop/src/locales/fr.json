@@ -951,6 +951,13 @@
   "br.confirm": "Me demander avant qu’un téléchargement venant du navigateur démarre (affiche les détails du fichier avec Démarrer / Annuler)",
   "br.bar": "Afficher une barre <b>Télécharger la vidéo</b> sur les vidéos du navigateur (vous choisissez la qualité dans VeloxFetch)",
   "br.barDelay": "Le navigateur prend en compte un changement en une minute, ou aussitôt quand vous ouvrez la fenêtre de l’extension.",
+  "leave.title": "Laisser ces fichiers au navigateur",
+  "leave.hint": "VeloxFetch télécharge tous les types de fichiers. Cochez seulement ce que le navigateur doit garder : VeloxFetch n'intervient alors pas. Ce que vous envoyez exprès, par clic droit ou avec la barre vidéo, arrive toujours dans VeloxFetch.",
+  "leave.torrent": "Fichiers torrent",
+  "leave.more": "Autres types de fichiers, par leur extension",
+  "leave.save": "Enregistrer",
+  "leave.saved": "Enregistré. Le navigateur en tient compte dans la minute.",
+  "leave.shift": "Pour un seul téléchargement : maintenez <b>Maj</b> en cliquant sur le lien, et le navigateur le télécharge (extension du navigateur 2.1.0 ou plus récente).",
   "br.stConnected": "VeloxFetch est connecté à {browser} et l’a ouvert sur sa page des extensions.",
   "br.stConnectedOpenYourself": "VeloxFetch est connecté à {browser}. Ouvrez le navigateur et allez sur sa page des extensions.",
   "br.stFirefox": "Cliquez sur <b>Charger un module complémentaire temporaire…</b> et choisissez <b>manifest.json</b> dans le dossier ci-dessous. (Firefox oublie les modules temporaires à sa fermeture.)",
@@ -1645,6 +1652,8 @@
   "msg.too_many_videos": "trop de vidéos",
   "msg.a_video_was_chosen_twice": "une vidéo a été choisie deux fois",
   "msg.unknown_video": "vidéo inconnue",
+  "msg.a_file_type_is_letters_and_digits_only_like_iso": "un type de fichier ne contient que des lettres et des chiffres, comme iso ou srt",
+  "msg.too_many_file_types_50_at_most": "trop de types de fichiers : 50 au maximum",
   "msg.this_video_cannot_be_downloaded_private_members_": "cette vidéo ne peut pas être téléchargée (privée, réservée aux membres ou en direct)",
   "msg.unknown_quality": "qualité inconnue"
 }

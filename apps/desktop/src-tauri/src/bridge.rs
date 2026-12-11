@@ -12,8 +12,8 @@ use crate::identity::FIREFOX_STORE_URL;
 use browser_bridge::launch as app_start;
 use browser_bridge::server::{BoxFuture, DownloadAccepted, Handler, HandlerError, ServerConfig};
 use browser_bridge::{
-    chromium_ids, serve, Allowlist, Caller, DownloadRequest, Endpoint, Listener, MediaHint, Token, CHROME_EXTENSION_ID, CHROME_STORE_ID,
-    FIREFOX_EXTENSION_ID, HOST_NAME,
+    chromium_ids, serve, Allowlist, Caller, DownloadRequest, Endpoint, Listener, MediaHint, Source, Token, CHROME_EXTENSION_ID,
+    CHROME_STORE_ID, FIREFOX_EXTENSION_ID, HOST_NAME,
 };
 use download_manager::{ApiError, BrowserContext, DownloadManager, ManagerError, NewDownload};
 
@@ -136,6 +136,10 @@ impl Handler for AppHandler {
         self.manager.video_bar()
     }
 
+    fn leave(&self) -> serde_json::Value {
+        serde_json::to_value(self.manager.leave_rules()).unwrap_or_default()
+    }
+
     fn contacted(&self, caller: &Caller) {
         self.contacts.record(caller);
     }
@@ -143,6 +147,11 @@ impl Handler for AppHandler {
     fn download(&self, req: DownloadRequest, caller: Caller) -> BoxFuture<'_, Result<DownloadAccepted, HandlerError>> {
         Box::pin(async move {
             tracing::info!(origin = %caller.origin(), source = ?req.source, media = ?req.media, "download handed over by a browser");
+            // Taken over by itself, but the user leaves such files to the browser (an extension that does not know the rule
+            // yet, or not its latest change): refused, so the extension gives it back.
+            if req.source == Source::Intercept && req.media.is_none() && self.manager.left_to_browser(&req.url, req.filename.as_deref()) {
+                return Err(HandlerError { code: "invalid_input", message: "the user leaves this kind of file to the browser".into() });
+            }
             let stream = url::Url::parse(&req.url).is_ok_and(|u| download_manager::is_stream_link(&u));
             let media = req.media.or(stream.then_some(MediaHint::Stream));
             let new = NewDownload { url: req.url, filename: req.filename, ..Default::default() };
@@ -236,6 +245,8 @@ pub struct BrowserIntegrationDto {
     pub confirm_downloads: bool,
     /// Show the "Download video" bar over videos in the browser.
     pub video_bar: bool,
+    /// The files VeloxFetch does not take over.
+    pub leave: download_manager::LeaveToBrowser,
     /// Cookies and credentials handed over by a browser survive a restart, sealed with a key from
     /// the operating system's credential store. When false they are kept in memory only.
     pub secrets_protected: bool,
@@ -580,6 +591,7 @@ impl Bridge {
             firefox_store_url: FIREFOX_STORE_URL.map(str::to_string),
             confirm_downloads: self.manager.browser_confirm(),
             video_bar: self.manager.video_bar(),
+            leave: self.manager.leave_to_browser(),
             secrets_protected: self.manager.secrets_protected(),
             extension_contact: self.contacts.last(),
             extension_awaited_since: self.contacts.awaited_since(),

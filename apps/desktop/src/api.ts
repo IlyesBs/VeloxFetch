@@ -38,6 +38,7 @@ import type {
   BrowserName,
   Diagnostics,
   Download,
+  LeaveToBrowser,
   FileKind,
   DownloadDetail,
   Logs,
@@ -211,6 +212,7 @@ export const api = {
   dismissPendingDownload: (token: number) => call<void>("dismiss_pending_download", { token }),
   setBrowserConfirm: (enabled: boolean) => call<void>("set_browser_confirm", { enabled }),
   setVideoBar: (enabled: boolean) => call<void>("set_video_bar", { enabled }),
+  setLeaveToBrowser: (request: LeaveToBrowser) => call<LeaveToBrowser>("set_leave_to_browser", { request }),
   /** The title bar's buttons and the frame theme, on this window only. Resolves whether it is maximized. */
   windowControl: (action: WindowAction, height?: number) => call<boolean>("window_control", { action, height }),
   installBrowserExtension: (browser: BrowserName | null) =>

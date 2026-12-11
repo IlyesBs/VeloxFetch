@@ -126,6 +126,83 @@
     return !!m && EXTENSIONS.indexOf(m[1].toLowerCase()) !== -1;
   }
 
+  // ------------------------------------------------------------------ downloads left to the browser
+
+  /** The user's rules as the app's ping tells them ({ extensions, types }): checked, anything odd left out. */
+  function cleanLeave(v) {
+    var pick = function (list, re, max) {
+      if (!Array.isArray(list)) return [];
+      return list.filter(function (x) {
+        return typeof x === "string" && re.test(x);
+      }).slice(0, max);
+    };
+    var o = v !== null && typeof v === "object" ? v : {};
+    return { extensions: pick(o.extensions, /^[a-z0-9]{1,12}$/, 500), types: pick(o.types, /^[a-z0-9.+-]{1,60}\/[a-z0-9.+-]{0,60}$/, 50) };
+  }
+
+  /**
+   * Does the user leave this file to the browser? By the ending of its name (the one the browser gave it, else the
+   * last part of its link); a name without an ending goes by the type the server announced.
+   */
+  function isLeft(file, rules) {
+    if (!rules || (rules.extensions.length === 0 && rules.types.length === 0)) return false;
+    var name = typeof file.filename === "string" ? file.filename : "";
+    if (!name) {
+      var u = parseHttpUrl(file.url);
+      name = u ? u.pathname.split("/").pop() : "";
+    }
+    var m = /[^.]\.([^.]+)$/.exec(name);
+    if (m) return rules.extensions.indexOf(m[1].toLowerCase()) !== -1;
+    var type = typeof file.mime === "string" ? file.mime.split(";")[0].trim().toLowerCase() : "";
+    return rules.types.some(function (t) {
+      return t.charAt(t.length - 1) === "/" ? type.indexOf(t) === 0 : type === t;
+    });
+  }
+
+  /** A click with Shift held, told by our own script in a web page: { url? } or null. */
+  function browserKeyMessage(msg, sender, runtimeId) {
+    if (!isPlainObject(sender) || sender.id !== runtimeId || !sender.tab || !parseHttpUrl(sender.url)) return null;
+    if (!isPlainObject(msg) || msg.type !== "key:browser" || !onlyKeys(msg, ["type", "url"])) return null;
+    if (msg.url === undefined) return {};
+    var u = parseHttpUrl(msg.url);
+    return u ? { url: withoutHash(u) } : {};
+  }
+
+  function withoutHash(u) {
+    return u.href.split("#")[0];
+  }
+
+  var KEY_LINK_MS = 60000; // the clicked link itself: a slow server may take long to answer
+  var KEY_ANY_MS = 10000; // a button, or a link that leads elsewhere: the next download that starts
+  var KEY_MAX = 10;
+
+  /** Note a click with Shift held at `now`; the list stays short and forgets what is too old. */
+  function noteKey(marks, click, now) {
+    var fresh = marks.filter(function (k) {
+      return now - k.at < KEY_LINK_MS && now >= k.at;
+    });
+    fresh.push({ url: click.url || null, at: now });
+    return fresh.slice(-KEY_MAX);
+  }
+
+  /** The mark this download answers (its index), or -1. The clicked link first, else the latest click just made. */
+  function keyFor(marks, file, now) {
+    var own = [file.url, file.finalUrl].map(function (s) {
+      var u = parseHttpUrl(s);
+      return u ? withoutHash(u) : null;
+    });
+    var age = function (k) {
+      return now - k.at;
+    };
+    for (var i = 0; i < marks.length; i++) {
+      if (marks[i].url && own.indexOf(marks[i].url) !== -1 && age(marks[i]) >= 0 && age(marks[i]) < KEY_LINK_MS) return i;
+    }
+    for (var j = marks.length - 1; j >= 0; j--) {
+      if (age(marks[j]) >= 0 && age(marks[j]) < KEY_ANY_MS) return j;
+    }
+    return -1;
+  }
+
   // ------------------------------------------------------------------ internal messages
 
   function isPlainObject(v) {
@@ -244,7 +321,12 @@
     isDownloadWorthy: isDownloadWorthy,
     validateInternalMessage: validateInternalMessage,
     describeError: describeError,
-    hostErrorCode: hostErrorCode
+    hostErrorCode: hostErrorCode,
+    cleanLeave: cleanLeave,
+    isLeft: isLeft,
+    browserKeyMessage: browserKeyMessage,
+    noteKey: noteKey,
+    keyFor: keyFor
   };
 
   if (typeof module !== "undefined" && module.exports) module.exports = api;

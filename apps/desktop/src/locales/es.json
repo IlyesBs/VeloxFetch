@@ -951,6 +951,13 @@
   "br.confirm": "Preguntarme antes de que empiece una descarga del navegador (muestra los detalles del archivo con Iniciar / Cancelar)",
   "br.bar": "Mostrar una barra <b>Descargar vídeo</b> sobre los vídeos en el navegador (la calidad se elige en VeloxFetch)",
   "br.barDelay": "El navegador recoge el cambio en menos de un minuto, o al momento cuando abres la ventana de la extensión.",
+  "leave.title": "Dejar estos archivos al navegador",
+  "leave.hint": "VeloxFetch descarga todo tipo de archivos. Marca solo lo que quieras dejar al navegador: ahí VeloxFetch no interviene. Lo que envías a propósito, con clic derecho o con la barra de vídeo, sigue llegando a VeloxFetch.",
+  "leave.torrent": "Archivos torrent",
+  "leave.more": "Otros tipos de archivo, por su extensión",
+  "leave.save": "Guardar",
+  "leave.saved": "Guardado. El navegador lo aplica en un minuto.",
+  "leave.shift": "Para una sola descarga: mantén pulsada la tecla <b>Mayús</b> al hacer clic en el enlace y la descargará el navegador (requiere la extensión del navegador 2.1.0 o posterior).",
   "br.stConnected": "VeloxFetch está conectado a {browser} y lo ha abierto en su página de extensiones.",
   "br.stConnectedOpenYourself": "VeloxFetch está conectado a {browser}. Abre tú el navegador y ve a su página de extensiones.",
   "br.stFirefox": "Haz clic en <b>Cargar complemento temporal…</b> y elige <b>manifest.json</b> en la carpeta de abajo. (Firefox olvida los complementos temporales al cerrarse.)",
@@ -1645,6 +1652,8 @@
   "msg.too_many_videos": "demasiados vídeos",
   "msg.a_video_was_chosen_twice": "se eligió un vídeo dos veces",
   "msg.unknown_video": "vídeo desconocido",
+  "msg.a_file_type_is_letters_and_digits_only_like_iso": "un tipo de archivo solo lleva letras y números, como iso o srt",
+  "msg.too_many_file_types_50_at_most": "demasiados tipos de archivo: 50 como máximo",
   "msg.this_video_cannot_be_downloaded_private_members_": "este vídeo no se puede descargar (privado, solo para miembros o en directo)",
   "msg.unknown_quality": "calidad desconocida"
 }

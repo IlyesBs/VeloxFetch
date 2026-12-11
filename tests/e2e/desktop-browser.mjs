@@ -197,6 +197,38 @@ try {
   const plainHeaders = srv.headers.filter((hd) => !hd.cookie).slice(-1)[0];
   check("and then sends no browser headers", plainHeaders && !plainHeaders.referer);
 
+  // ---- 2b. files left to the browser (Settings > Browser) -----------------------------------------------
+  const look = (expr) => page(expr).then((r) => r.ok);
+  check("nothing is left to the browser unless the user chose it", JSON.stringify(pong.result.leave) === '{"extensions":[],"types":[]}', JSON.stringify(pong.result.leave));
+  await page(`document.querySelector('[data-testid=nav-settings]').click()`);
+  await waitFor(() => look(`!!document.querySelector('[data-testid=leave-image]')`), "the files left to the browser");
+  check("every group starts unticked", (await look(`document.querySelectorAll('[data-testid=leave-to-browser] input[type=checkbox]:checked').length`)) === 0);
+  await page(`document.querySelector('[data-testid=leave-image]').click()`);
+  await waitFor(async () => (await invoke("get_browser_integration")).ok.leave.groups.join() === "image", "pictures ticked");
+  await page(`document.querySelector('[data-testid=leave-torrent]').click()`);
+  await waitFor(async () => (await invoke("get_browser_integration")).ok.leave.groups.join() === "image,torrent", "torrent files ticked");
+  await page(`(() => { const i = document.querySelector('[data-testid=leave-more]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, '.ISO, srt'); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await waitFor(() => look(`!document.querySelector('[data-testid=leave-more-save]').disabled`), "Save to be offered");
+  await page(`document.querySelector('[data-testid=leave-more-save]').click()`);
+  await waitFor(async () => (await invoke("get_browser_integration")).ok.leave.extensions.join() === "iso,srt", "the other types saved");
+  const rules = (await host.ask({ command: "ping" })).result.leave;
+  check("the extension is told every ending and type", ["jpg", "png", "torrent", "iso", "srt"].every((e) => rules.extensions.includes(e)) && !rules.extensions.includes("zip") && rules.types.join() === "application/x-bittorrent,image/", JSON.stringify(rules));
+  const leftCount = (await list()).length;
+  for (const name of ["photo.JPG", "film.torrent", "disc.iso"]) {
+    const r = await host.ask(dl(name, { source: "intercept", filename: name }));
+    check(`${name}, taken over by itself, is given back to the browser`, r.ok === false && r.error?.code === "invalid_input", JSON.stringify(r));
+  }
+  check("and nothing was added", (await list()).length === leftCount);
+  const onPurpose = await host.ask(dl("photo.jpg", { source: "contextMenu", filename: "photo.jpg" }));
+  check("sent on purpose (right click), the same kind is downloaded", onPurpose.ok === true, JSON.stringify(onPurpose));
+  const zip = await host.ask(dl("setup.zip", { source: "intercept", filename: "setup.zip" }));
+  check("a kind not left to the browser is taken as always", zip.ok === true, JSON.stringify(zip));
+  check("a pattern or a path is refused as a file type", !!(await invoke("set_leave_to_browser", { request: { groups: [], extensions: ["../x"] } })).err && !!(await invoke("set_leave_to_browser", { request: { groups: ["everything"], extensions: [] } })).err);
+  await invoke("set_leave_to_browser", { request: { groups: [], extensions: [] } });
+  const back = await host.ask(dl("photo2.jpg", { source: "intercept", filename: "photo2.jpg" }));
+  check("turned off again, pictures are taken over again", back.ok === true, JSON.stringify(back));
+  for (const r of [onPurpose, zip, back]) await waitFor(async () => (await invoke("get_download", { id: r.result.id })).ok?.status === "completed", "the downloads", 30000);
+
   // ---- 3. hostile input through the real host -----------------------------------------------------------
   const count = (await list()).length;
   const bad = [

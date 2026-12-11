@@ -512,6 +512,15 @@ export interface ExtensionInstall {
   integration: BrowserIntegration;
 }
 
+/** Groups of files that can be left to the browser. */
+export type LeaveGroup = "video" | "audio" | "image" | "document" | "archive" | "program" | "torrent";
+
+/** Downloads VeloxFetch does not take over from the browser: whole groups, and file endings ("iso"). */
+export interface LeaveToBrowser {
+  groups: LeaveGroup[];
+  extensions: string[];
+}
+
 export interface BrowserIntegration {
   /** The local link to browsers is up. */
   linkRunning: boolean;
@@ -527,6 +536,7 @@ export interface BrowserIntegration {
   /** Ask before a browser download starts. */
   confirmDownloads: boolean;
   videoBar: boolean;
+  leave: LeaveToBrowser;
   /** Cookies / credentials are sealed with a key from the OS credential store (false: kept in memory only). */
   secretsProtected: boolean;
   /** The last time a VeloxFetch extension reached the app: it is installed and working. Null: never yet. */
