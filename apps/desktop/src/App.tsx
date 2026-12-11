@@ -27,6 +27,7 @@ import { DetailView } from "./views/DetailView";
 import { MediaDetailView } from "./views/MediaDetailView";
 import { OPEN_MEDIA } from "./components/MediaJobs";
 import { DownloadsView, FOCUS_SEARCH, type Filter } from "./views/DownloadsView";
+import { HelpView } from "./views/HelpView";
 import { HistoryView } from "./views/HistoryView";
 import { QueueView } from "./views/QueueView";
 import { SettingsView } from "./views/SettingsView";
@@ -48,6 +49,25 @@ export function linksIn(text: string): string[] {
     if (out.length >= 1000) break;
   }
   return out;
+}
+
+/**
+ * Brings a Settings section to the top and keeps it there while the cards above it fill in (the browsers, the folders...
+ * arrive a moment later and would push it away). Stops after a second and a half, or as soon as the user acts.
+ */
+function keepInView(section: string) {
+  const el = document.getElementById(section);
+  if (!el?.parentElement) return;
+  const show = () => el.scrollIntoView({ block: "start" });
+  const grown = new ResizeObserver(show);
+  const stop = () => {
+    grown.disconnect();
+    for (const e of ["wheel", "touchstart", "keydown", "pointerdown"]) window.removeEventListener(e, stop, true);
+  };
+  for (const e of ["wheel", "touchstart", "keydown", "pointerdown"]) window.addEventListener(e, stop, true);
+  grown.observe(el.parentElement);
+  show();
+  setTimeout(stop, 1500);
 }
 
 const isEditable = (t: EventTarget | null) => t instanceof Element && !!t.closest("input, textarea, select, [contenteditable='true']");
@@ -139,6 +159,13 @@ export default function App() {
     return () => void off.then((f) => f());
   }, []);
 
+  /** Go to a section of the Settings page. */
+  const toSetting = useCallback((section: string) => {
+    setRoute({ name: "settings" });
+    // after the settings page has rendered
+    setTimeout(() => keepInView(section), 60);
+  }, []);
+
   /** Go to the Downloads view, then send it an event once it is mounted. */
   const toDownloads = useCallback((event: string, detail?: string) => {
     const send = () => window.dispatchEvent(new CustomEvent(event, { detail }));
@@ -161,6 +188,11 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === "F1" && !modalOpen()) {
+        e.preventDefault();
+        setRoute({ name: "help" });
+        return;
+      }
       const mod = e.ctrlKey || e.metaKey;
       if (!mod || e.altKey || modalOpen()) return;
       const k = e.key.toLowerCase();
@@ -171,7 +203,7 @@ export default function App() {
       if (k === "n" && e.shiftKey) go(() => setBatch({ links: "" }));
       else if (k === "n") go(() => toDownloads(OPEN_ADD));
       else if (k === "l") go(() => toDownloads(FILL_LINK, ""));
-      else if (k === "f") go(() => (["history", "completed", "settings"].includes(routeRef.current.name) ? window.dispatchEvent(new Event(FOCUS_SEARCH)) : toDownloads(FOCUS_SEARCH)));
+      else if (k === "f") go(() => (["history", "completed", "settings", "help"].includes(routeRef.current.name) ? window.dispatchEvent(new Event(FOCUS_SEARCH)) : toDownloads(FOCUS_SEARCH)));
       else if (k === "1") go(() => nav("downloads"));
       else if (k === "2") go(() => setRoute({ name: "queue" }));
       else if (k === "3") go(() => setRoute({ name: "history" }));
@@ -220,7 +252,7 @@ export default function App() {
       <div className="flex min-h-0 flex-1">
         <Sidebar current={current} folded={folded} canUnfold={wide} onNav={nav} />
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-          <TitleBar route={current} />
+          <TitleBar route={current} onHelp={() => nav("help")} />
           <PowerBanner />
           <GameModeBanner />
           <ExtensionBanner />
@@ -249,6 +281,7 @@ export default function App() {
               {route.name === "queue" && <QueueView onOpen={open} />}
               {route.name === "history" && <HistoryView />}
               {route.name === "settings" && <SettingsView />}
+              {route.name === "help" && <HelpView onSetting={toSetting} />}
               {route.name === "detail" && <DetailView key={route.id} id={route.id} onBack={home} />}
               {route.name === "media" && <MediaDetailView key={route.id} id={route.id} onBack={home} />}
             </div>
@@ -256,11 +289,7 @@ export default function App() {
         </div>
       </div>
       <StatusBar
-        onUpdates={() => {
-          setRoute({ name: "settings" });
-          // after the settings page has rendered
-          setTimeout(() => document.getElementById("set-updates")?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
-        }}
+        onUpdates={() => toSetting("set-updates")}
       />
       {batch && <BatchDialog initialLinks={batch.links} onClose={() => setBatch(null)} />}
       {stream && <MediaDialog initialUrl={stream.url} onClose={() => setStream(null)} />}

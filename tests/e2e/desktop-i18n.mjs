@@ -102,6 +102,9 @@ try {
       await click(`[data-testid=nav-${p}]`);
       await look(p);
     }
+    await click("[data-testid=help-button]");
+    await page("(document.querySelectorAll('[data-testid=help] details').forEach((d) => (d.open = true)), true)");
+    await look("help");
     // The sidebar's Smart throttle title and mode buttons are narrow: their words must fit, never end in "…".
     await click("[data-testid=nav-downloads]");
     await sleep(300);
