@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createSpyLock } from "../spyLock";
 import { LANGS, setLang, useLang, useT, type Key } from "../i18n";
 import { getThemePref, setThemePref, subscribeThemePref, type ThemePref } from "../theme";
@@ -19,6 +19,8 @@ import { StorageSettings } from "../components/StorageSettings";
 import { UpdateSettings } from "../components/UpdateSettings";
 import { VideoToolsSettings } from "../components/VideoToolsSettings";
 import { IntegritySettings } from "../components/IntegritySettings";
+import { cardText, matches } from "../settingsSearch";
+import { FOCUS_SEARCH } from "./DownloadsView";
 
 const THEMES: { pref: ThemePref; label: Key; icon: IconName }[] = [
   { pref: "system", label: "theme.system", icon: "gauge" },
@@ -55,11 +57,62 @@ export const SHORTCUTS: { keys: string[]; what: Key }[] = [
 ];
 
 function Group({ id, children }: { id: string; children: ReactNode }) {
+  const t = useT();
+  const label = SECTIONS.find((s) => s.id === id)?.label;
   return (
-    <div id={id} className="scroll-mt-4 space-y-4" data-section>
+    <div id={id} className="scroll-mt-4 space-y-4" data-section data-name={label && t(label)}>
       {children}
     </div>
   );
+}
+
+/**
+ * Shows only the cards that hold the words typed (and the sections that have one). The cards stay mounted: what is being
+ * edited in them is kept, and a card that fills in later (the browsers, the networks) is looked at again.
+ */
+function useSettingsSearch(content: React.RefObject<HTMLDivElement | null>, query: string) {
+  const [found, setFound] = useState<{ sections: string[]; cards: number } | null>(null);
+  const apply = useCallback(() => {
+    const root = content.current;
+    if (!root) return;
+    const on = query.trim() !== "";
+    const sections: string[] = [];
+    let cards = 0;
+    for (const section of root.querySelectorAll<HTMLElement>("[data-section]")) {
+      // A section's own name finds all of it ("network").
+      const whole = on && matches(section.dataset.name ?? "", query);
+      let any = false;
+      for (const card of section.querySelectorAll<HTMLElement>("section.card")) {
+        const show = !on || whole || matches(cardText(card), query);
+        if (card.hidden === show) card.hidden = !show;
+        if (show) {
+          any = true;
+          cards++;
+        }
+      }
+      if (section.hidden === any) section.hidden = !any;
+      if (any) sections.push(section.id);
+    }
+    setFound((was) => {
+      const next = on ? { sections, cards } : null;
+      return JSON.stringify(was) === JSON.stringify(next) ? was : next;
+    });
+  }, [content, query]);
+  useLayoutEffect(apply);
+  useEffect(() => {
+    if (!content.current || query.trim() === "") return;
+    let wait: ReturnType<typeof setTimeout> | undefined;
+    const seen = new MutationObserver(() => {
+      clearTimeout(wait);
+      wait = setTimeout(apply, 120);
+    });
+    seen.observe(content.current, { childList: true, subtree: true, characterData: true });
+    return () => {
+      clearTimeout(wait);
+      seen.disconnect();
+    };
+  }, [content, query, apply]);
+  return found;
 }
 
 export function SettingsView() {
@@ -70,6 +123,21 @@ export function SettingsView() {
   const [current, setCurrent] = useState(SECTIONS[0]!.id);
   const content = useRef<HTMLDivElement>(null);
   const lock = useRef(createSpyLock());
+  const [query, setQuery] = useState("");
+  const box = useRef<HTMLInputElement>(null);
+  const found = useSettingsSearch(content, query);
+  const shown = found ? SECTIONS.filter((s) => found.sections.includes(s.id)) : SECTIONS;
+  useEffect(() => {
+    const focus = () => box.current?.focus();
+    window.addEventListener(FOCUS_SEARCH, focus);
+    return () => window.removeEventListener(FOCUS_SEARCH, focus);
+  }, []);
+  const search = (q: string) => {
+    setQuery(q);
+    // The results start at the top; a cleared search too.
+    document.querySelector("[data-testid=main]")?.scrollTo({ top: 0 });
+    setCurrent(SECTIONS[0]!.id);
+  };
 
   // Highlight the section being read: the last one whose top has scrolled past the top of the view
   // (the page scrolls inside <main>; at the very bottom, the last section).
@@ -79,7 +147,7 @@ export function SettingsView() {
     const onScroll = () => {
       if (lock.current.scrolled()) return; // scrolling to the section the user chose
       const top = root.getBoundingClientRect().top + 96;
-      const sections = [...(content.current?.querySelectorAll<HTMLElement>("[data-section]") ?? [])];
+      const sections = [...(content.current?.querySelectorAll<HTMLElement>("[data-section]:not([hidden])") ?? [])];
       const atEnd = root.scrollTop + root.clientHeight >= root.scrollHeight - 4;
       const passed = sections.filter((el) => el.getBoundingClientRect().top <= top);
       const pick = atEnd ? sections.at(-1) : (passed.at(-1) ?? sections[0]);
@@ -106,8 +174,48 @@ export function SettingsView() {
     // sideways inside their row instead of widening the page (each tab was the width of all of them together).
     <div className="grid grid-cols-1 gap-6 md:grid-cols-[11rem_1fr]">
       <nav aria-label={t("sec.nav")} className="min-w-0 md:sticky md:top-0 md:self-start" data-testid="settings-nav">
+        <div className="relative mb-2">
+          <Icon name="search" size={14} className="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2 text-dim" />
+          <input
+            ref={box}
+            type="text"
+            role="searchbox"
+            className="input h-9 w-full pe-8 ps-8 text-[13px]"
+            data-testid="settings-search"
+            aria-label={t("sec.find")}
+            placeholder={t("sec.find")}
+            value={query}
+            maxLength={80}
+            spellCheck={false}
+            autoComplete="off"
+            onChange={(e) => search(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== "Escape" || !query) return;
+              e.stopPropagation();
+              search("");
+            }}
+          />
+          {query && (
+            <button
+              type="button"
+              className="tool-btn absolute end-1 top-1/2 h-7 w-7 -translate-y-1/2"
+              data-testid="settings-search-clear"
+              aria-label={t("sec.findClear")}
+              title={t("sec.findClear")}
+              onClick={() => {
+                search("");
+                box.current?.focus();
+              }}
+            >
+              <Icon name="x" size={13} />
+            </button>
+          )}
+        </div>
+        <p className="sr-only" role="status">
+          {found ? t("sec.findCount", { n: found.cards }) : ""}
+        </p>
         <div className="flex gap-1 overflow-x-auto pb-1 md:flex-col md:overflow-visible md:pb-0">
-          {SECTIONS.map((s) => (
+          {shown.map((s) => (
             <button key={s.id} className="nav-link w-auto shrink-0 md:w-full md:shrink" aria-current={current === s.id} onClick={() => jump(s.id)}>
               <Icon name={s.icon} size={15} className="shrink-0" />
               {t(s.label)}
@@ -117,6 +225,11 @@ export function SettingsView() {
       </nav>
 
       <div ref={content} className="min-w-0 space-y-4">
+        {found?.cards === 0 && (
+          <p className="card px-5 py-8 text-center text-dim" data-testid="settings-search-none">
+            {t("sec.findNone", { q: query.trim() })}
+          </p>
+        )}
         <Group id="set-general">
           <Panel title={t("set.appearance")} hint={t("set.appearanceHint")}>
             <div role="radiogroup" aria-label={t("set.theme")} className="inline-flex rounded-xl border border-line bg-raised p-1">

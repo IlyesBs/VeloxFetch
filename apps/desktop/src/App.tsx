@@ -171,7 +171,7 @@ export default function App() {
       if (k === "n" && e.shiftKey) go(() => setBatch({ links: "" }));
       else if (k === "n") go(() => toDownloads(OPEN_ADD));
       else if (k === "l") go(() => toDownloads(FILL_LINK, ""));
-      else if (k === "f") go(() => (["history", "completed"].includes(routeRef.current.name) ? window.dispatchEvent(new Event(FOCUS_SEARCH)) : toDownloads(FOCUS_SEARCH)));
+      else if (k === "f") go(() => (["history", "completed", "settings"].includes(routeRef.current.name) ? window.dispatchEvent(new Event(FOCUS_SEARCH)) : toDownloads(FOCUS_SEARCH)));
       else if (k === "1") go(() => nav("downloads"));
       else if (k === "2") go(() => setRoute({ name: "queue" }));
       else if (k === "3") go(() => setRoute({ name: "history" }));
