@@ -32,6 +32,12 @@ export function installNativeFeel(): void {
     if (browserKey) e.preventDefault();
   });
 
+  // The window itself never scrolls (only the areas inside it): should anything move it, it goes straight back.
+  document.addEventListener("scroll", (e) => {
+    const page = document.scrollingElement;
+    if (e.target === document && page && (page.scrollTop !== 0 || page.scrollLeft !== 0)) page.scrollTo(0, 0);
+  });
+
   // Ctrl + wheel / pinch zoom, and dropping a file on the window (which would navigate to it).
   document.addEventListener("wheel", (e) => e.ctrlKey && e.preventDefault(), { passive: false });
   for (const ev of ["dragover", "drop"]) document.addEventListener(ev, (e) => e.preventDefault());

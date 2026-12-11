@@ -32,6 +32,12 @@ const lang = async (l) => {
   await waitFor(async () => (await ev("document.documentElement.lang")) === l, `language ${l}`);
 };
 
+/** Has the window itself moved, or could it? (2.1.0: a label outside the scrolling area made the page 4900 px tall, and going
+ * to a section scrolled the title bar out of the window.) Only the areas inside may scroll. */
+const moved = () =>
+  ev(`(() => { const d = document.scrollingElement, r = document.getElementById('root'), b = document.querySelector('[data-testid=titlebar]').getBoundingClientRect(), s = document.querySelector('[data-testid=main]').getBoundingClientRect();
+    const out = []; if (d.scrollTop || document.body.scrollTop || r.scrollTop) out.push('scrolled'); if (d.scrollHeight > innerHeight + 1) out.push('page ' + d.scrollHeight + ' > ' + innerHeight); if (Math.abs(b.top) > 1) out.push('title bar at ' + b.top); if (s.bottom > innerHeight + 1) out.push('content to ' + s.bottom); return out.join(', '); })()`);
+
 try {
   await h.launch();
   await waitFor(async () => (await text("header"))?.includes("VeloxFetch"), "UI to render");
@@ -43,6 +49,18 @@ try {
   const allCards = await cards();
   const allSections = await sections();
   check("nothing typed: every setting shows", allCards.length >= 15 && allSections.length === 10, `${allCards.length} cards, ${allSections.length} sections`);
+  // Going to every section: the window stays where it is.
+  const away = [];
+  for (let i = 0; i < allSections.length; i++) {
+    await page(`(document.querySelectorAll('[data-testid=settings-nav] .nav-link')[${i}].click(), true)`);
+    await sleep(700);
+    const m = await moved();
+    if (m) away.push(`${allSections[i]}: ${m}`);
+  }
+  check("going to any section never moves the window", away.length === 0, away.join(" | "));
+  await page("(document.scrollingElement.scrollTo(0, 300), document.getElementById('root').scrollTo(0, 300), true)");
+  await sleep(150);
+  check("nothing can scroll the window itself", (await moved()) === "", await moved());
   await search("proxy");
   const proxy = await cards();
   check("a word shows only the settings that hold it", proxy.length >= 1 && proxy.length < allCards.length / 2 && proxy.some((c) => /network/i.test(c)), proxy.join(", "));
@@ -89,6 +107,15 @@ try {
   await waitFor(() => has("[data-testid=leave-to-browser]"), "the setting");
   await sleep(900);
   check("its button opens the setting it is about", await ev(`(() => { const r = document.getElementById('set-browser').getBoundingClientRect(); return r.top < innerHeight * 0.6 && r.bottom > 0; })()`));
+  check("and the window has not moved", (await moved()) === "", await moved());
+  const pages = [];
+  for (const n of ["downloads", "active", "queue", "completed", "history"]) {
+    await click(`[data-testid=nav-${n}]`);
+    await sleep(250);
+    const m = await moved();
+    if (m) pages.push(`${n}: ${m}`);
+  }
+  check("no page makes the window scroll", pages.length === 0, pages.join(" | "));
   await click("[data-testid=nav-downloads]");
   await click("[data-testid=help-button]");
   check("the ? button opens it too", await has("[data-testid=help]"));
@@ -112,6 +139,8 @@ try {
           const bar = document.querySelector('[data-testid=titlebar]'); const b = document.querySelector('[data-testid=help-button]').getBoundingClientRect(); if (b.width < 20 || b.right > innerWidth || b.left < 0 || bar.scrollWidth > bar.clientWidth + 1) out.push('title bar');
           for (const e of document.querySelectorAll('[data-testid=leave-to-browser], [data-testid=folder-examples], [data-testid=help] details, [data-testid=settings-nav]')) if (e.offsetParent && e.scrollWidth > e.clientWidth + 1) out.push(e.dataset.testid);
           return out; })()`);
+        const m = await moved();
+        if (m) bad.push(`${l} ${width} ${where}: ${m}`);
         if (wide.length) bad.push(`${l} ${width} ${where}: ${wide.join(",")}`);
         if (where === "help" && /\{\w+\}|help\./.test(await text("[data-testid=help]"))) bad.push(`${l}: a name not filled in`);
       }
