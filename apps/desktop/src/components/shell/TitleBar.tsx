@@ -12,6 +12,7 @@ const PAGE: Record<RouteName | "detail", Key> = {
   completed: "nav.completed",
   history: "nav.history",
   settings: "nav.settings",
+  help: "nav.help",
   detail: "nav.detail",
 };
 
@@ -122,7 +123,7 @@ function ThemeToggle() {
  * The frameless window's title bar (beside the sidebar). Empty space drags the window (and double-click
  * maximizes); `data-tauri-drag-region` must be on each element that should drag, not only on the parent.
  */
-export function TitleBar({ route }: { route: RouteName | "detail" }) {
+export function TitleBar({ route, onHelp }: { route: RouteName | "detail"; onHelp: () => void }) {
   const t = useT();
   return (
     <header className="titlebar relative z-30 flex shrink-0 items-center gap-3 ps-6" data-tauri-drag-region data-testid="titlebar">
@@ -140,6 +141,18 @@ export function TitleBar({ route }: { route: RouteName | "detail" }) {
       </div>
       <div className="h-full min-w-4 flex-1" data-tauri-drag-region />
       <div className="flex items-center gap-2.5 pe-2">
+        <button
+          type="button"
+          className="round-btn"
+          data-testid="help-button"
+          aria-label={t("nav.help")}
+          aria-current={route === "help" ? "page" : undefined}
+          aria-keyshortcuts="F1"
+          title={`${t("nav.help")} (F1)`}
+          onClick={onHelp}
+        >
+          <Icon name="help" size={19} />
+        </button>
         <LanguageSwitch />
         <ThemeToggle />
       </div>
