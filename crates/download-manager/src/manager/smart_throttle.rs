@@ -1119,7 +1119,8 @@ impl DownloadManager {
         let mine = self.velox_received_total();
         let queued = sysio::own_tcp_queued();
         let (other_bps, mine_bps) = self.inner.smart.lock().unwrap().measure(Instant::now(), nic, mine, queued);
-        let paced = self.inner.limits.any_limit() || self.inner.active.lock().unwrap().values().any(|a| a.control.speed_limit().is_some());
+        let paced = self.inner.limits.any_limit()
+            || self.inner.active.lock().unwrap().values().any(|a| a.control.speed_limit().is_some() || a.control.pace().is_some());
         self.smart_throttle_observe_signals(running, Signals { other_bps, idle, mine_bps, paced });
     }
 

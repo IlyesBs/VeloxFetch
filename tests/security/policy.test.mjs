@@ -1248,3 +1248,20 @@ test("files left to the browser: the main window only, plain file endings only, 
   }
   assert.match(read("apps", "desktop", "src-tauri", "capabilities", "main-window.json"), /"allow-set-leave-to-browser"/);
 });
+
+test("finish by: the main window only, its own cap never saved as the user's limit, a bounded time", () => {
+  const core = read("crates", "downloader-core", "src", "engine.rs");
+  assert.match(core, /pace: Arc<TokenBucket>,/);
+  assert.match(core, /fn sync_into\(&self, rec: &mut DownloadRecord\) \{[^}]*\}\s*rec\.speed_limit = self\.speed_limit\(\);/, "only the user's limit is saved");
+  assert.doesNotMatch(core, /rec\.speed_limit = self\.pace\(\)|speed_limit = control\.pace\(\)/);
+  const fb = read("crates", "download-manager", "src", "manager", "finish_by.rs");
+  assert.match(fb, /MAX_AHEAD_SECS: i64 = 30 \* 24 \* 3600/);
+  assert.match(fb, /MAX_DEADLINES: usize = 500/);
+  assert.doesNotMatch(withoutTestModules(fb), /set_speed_limit|patch_saved/, "the user's own limits are never touched");
+  const api = read("crates", "download-manager", "src", "api.rs");
+  assert.match(api, /#\[serde\(rename_all = "camelCase", deny_unknown_fields\)\]\s*\npub struct SetFinishBy/);
+  for (const w of ["prompt-window", "indicator-window", "settings-window", "download-window"]) {
+    assert.doesNotMatch(read("apps", "desktop", "src-tauri", "capabilities", `${w}.json`), /set-finish-by/);
+  }
+  assert.match(read("apps", "desktop", "src-tauri", "capabilities", "main-window.json"), /"allow-set-finish-by"/);
+});

@@ -444,6 +444,9 @@ pub struct DownloadControl {
     stop: CancellationToken,
     reason: Arc<AtomicU8>, // 0 none, 1 pause, 2 cancel
     limiter: Arc<TokenBucket>,
+    /// "Finish by" (the app's deadline pacing): a second cap of its own, never saved with the record, so the user's
+    /// own limit stays what they set. Unlimited unless a deadline leaves time to spare.
+    pace: Arc<TokenBucket>,
     /// Priority changed while running ([`NO_PRIORITY`] = untouched). The engine folds it into every
     /// checkpoint, so its own copy of the record can't overwrite a change made from outside.
     priority: Arc<AtomicU8>,
@@ -484,6 +487,7 @@ impl Default for DownloadControl {
             stop: CancellationToken::new(),
             reason: Arc::new(AtomicU8::new(0)),
             limiter: TokenBucket::new(None),
+            pace: TokenBucket::new(None),
             priority: Arc::new(AtomicU8::new(NO_PRIORITY)),
             preview: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             publisher: Arc::new(Mutex::new(None)),
@@ -521,6 +525,18 @@ impl DownloadControl {
 
     pub fn speed_limit(&self) -> Option<u64> {
         self.limiter.rate()
+    }
+
+    /// The deadline pace ("Finish by"), in bytes/s (`None` = none). Applies immediately, on top of
+    /// [`set_speed_limit`](Self::set_speed_limit), and is never saved with the record.
+    pub fn set_pace(&self, bytes_per_sec: Option<u64>) {
+        if self.pace.rate() != bytes_per_sec {
+            self.pace.set_rate(bytes_per_sec);
+        }
+    }
+
+    pub fn pace(&self) -> Option<u64> {
+        self.pace.rate()
     }
 
     /// Ask for preview order (see [`planner::preview_order`]); read when the transfer is planned or resumed.
@@ -1132,7 +1148,7 @@ impl Downloader {
         // A download with no category of its own shares the limit set for its kind of file ("video", "program", ...).
         let limit_group =
             category.clone().unwrap_or_else(|| crate::filetype::classify(&rec.filename, rec.content_type.as_deref()).key().to_string());
-        let throttle = self.limits.throttle_for(Some(&limit_group), control.limiter.clone());
+        let throttle = self.limits.throttle_for(Some(&limit_group), control.limiter.clone()).with(control.pace.clone());
 
         // ---- run ------------------------------------------------------------------------------
         progress.init(rec.total_size, rec.segments.clone());

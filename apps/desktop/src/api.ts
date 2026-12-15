@@ -39,6 +39,7 @@ import type {
   Diagnostics,
   Download,
   LeaveToBrowser,
+  SetFinishBy,
   FileKind,
   DownloadDetail,
   Logs,
@@ -213,6 +214,8 @@ export const api = {
   setBrowserConfirm: (enabled: boolean) => call<void>("set_browser_confirm", { enabled }),
   setVideoBar: (enabled: boolean) => call<void>("set_video_bar", { enabled }),
   setLeaveToBrowser: (request: LeaveToBrowser) => call<LeaveToBrowser>("set_leave_to_browser", { request }),
+  /** "Finish by": a time the download must be done by (seconds since 1970), or null to take it away. */
+  setFinishBy: (request: SetFinishBy) => call<Download>("set_finish_by", { request }),
   /** The title bar's buttons and the frame theme, on this window only. Resolves whether it is maximized. */
   windowControl: (action: WindowAction, height?: number) => call<boolean>("window_control", { action, height }),
   installBrowserExtension: (browser: BrowserName | null) =>

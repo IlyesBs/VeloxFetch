@@ -102,6 +102,7 @@ pub enum Command {
     AnswerVideoToolsUpdate,
     SetVideoBar,
     SetLeaveToBrowser,
+    SetFinishBy,
     WindowControl,
     GetQueues,
     SaveQueue,
@@ -119,7 +120,7 @@ pub enum Command {
 
 impl Command {
     #[cfg(test)]
-    pub const ALL: [Command; 99] = [
+    pub const ALL: [Command; 100] = [
         Command::CreateDownload,
         Command::StartDownload,
         Command::PauseDownload,
@@ -206,6 +207,7 @@ impl Command {
         Command::AnswerVideoToolsUpdate,
         Command::SetVideoBar,
         Command::SetLeaveToBrowser,
+        Command::SetFinishBy,
         Command::WindowControl,
         Command::GetQueues,
         Command::SaveQueue,
@@ -310,6 +312,7 @@ impl Command {
             Command::AnswerVideoToolsUpdate => "answer_video_tools_update",
             Command::SetVideoBar => "set_video_bar",
             Command::SetLeaveToBrowser => "set_leave_to_browser",
+            Command::SetFinishBy => "set_finish_by",
             Command::WindowControl => "window_control",
             Command::GetQueues => "get_queues",
             Command::SaveQueue => "save_queue",
@@ -495,6 +498,7 @@ mod tests {
             Command::AnswerVideoToolsUpdate,
             Command::SetVideoBar,
             Command::SetLeaveToBrowser,
+            Command::SetFinishBy,
             Command::WindowControl,
             Command::GetUpdateStatus,
             Command::CheckForUpdates,

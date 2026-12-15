@@ -122,6 +122,43 @@ pub struct SetSpeedLimit {
     pub bytes_per_sec: Option<u64>,
 }
 
+/// "Finish by": give a download a time it must be done by (`at`, seconds since 1970, UTC), or take it away (`None`).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SetFinishBy {
+    pub id: i64,
+    pub at: Option<i64>,
+}
+
+/// Where a download with a time stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PaceState {
+    /// Running, at a speed that finishes in time; held to the pace while there is time to spare.
+    OnTrack,
+    /// Running, but at the speed it gets it would finish late: full speed.
+    Behind,
+    /// The time has passed: full speed, nothing is held back.
+    Late,
+    /// The server did not say how big the file is: the speed needed cannot be known, nothing is held back.
+    UnknownSize,
+    /// Not running (waiting in the queue, paused, failed): the time still counts.
+    Waiting,
+}
+
+/// A download's "Finish by", for its card and its details page.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FinishByDto {
+    /// The time, in seconds since 1970 (UTC).
+    pub at: i64,
+    pub state: PaceState,
+    /// The speed it needs from now on to be done in time (bytes/s), when the size is known.
+    pub need_bps: Option<u64>,
+    /// The speed it is held to right now (bytes/s); `None`: not held back.
+    pub pace_bps: Option<u64>,
+}
+
 /// A download as shown in the UI.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -173,6 +210,8 @@ pub struct DownloadDto {
     pub auto_retry: Option<AutoRetryDto>,
     /// Integrity (feature #6): the checksum it is (or was) checked against, and by whom. `None`: no checksum.
     pub verify: Option<VerifyDto>,
+    /// "Finish by": the time it must be done by and how it stands. `None`: no time set.
+    pub finish_by: Option<FinishByDto>,
 }
 
 /// A download's integrity check, for its card, the Completed list and the details page.

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-finish-by"
+description = "Enables the set_finish_by command without any pre-configured scope."
+commands.allow = ["set_finish_by"]
+
+[[permission]]
+identifier = "deny-set-finish-by"
+description = "Denies the set_finish_by command without any pre-configured scope."
+commands.deny = ["set_finish_by"]

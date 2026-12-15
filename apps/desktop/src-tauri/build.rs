@@ -91,6 +91,7 @@ const COMMANDS: &[&str] = &[
     "answer_video_tools_update",
     "set_video_bar",
     "set_leave_to_browser",
+    "set_finish_by",
     "window_control",
     "show_download_details",
     "get_desktop_options",

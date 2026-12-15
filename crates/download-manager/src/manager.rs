@@ -24,6 +24,7 @@ mod multinet;
 mod network;
 mod recovery;
 pub(crate) use recovery::{DELAYS as RECOVERY_DELAYS, MAX_TRIES as RECOVERY_MAX_TRIES};
+mod finish_by;
 mod leave;
 mod pending;
 mod preview;
@@ -163,6 +164,8 @@ struct Inner {
     multinet: Mutex<multinet::MultiNet>,
     /// Failed downloads tried again on their own (`recovery.rs`), in memory only.
     recovery: Mutex<recovery::Recovery>,
+    /// "Finish by" times and the pace they set (`finish_by.rs`).
+    deadlines: Mutex<finish_by::Deadlines>,
     /// Serialises gate changes (pause/resume queue, schedule boundaries).
     queue_lock: tokio::sync::Mutex<()>,
     /// Serialises Smart throttle's pause policy holding / letting go of the queue.
@@ -289,6 +292,7 @@ impl DownloadManager {
         let media_http = std::sync::RwLock::new(media::client(&client_cfg)?);
         let smart = smart_throttle::SmartState::load(&store);
         let multinet = multinet::MultiNet::load(&store);
+        let deadlines = Self::load_deadlines(&store);
         let inner = Arc::new(Inner {
             cfg,
             store,
@@ -323,6 +327,7 @@ impl DownloadManager {
             network: Mutex::new(network),
             multinet: Mutex::new(multinet),
             recovery: Mutex::new(Default::default()),
+            deadlines: Mutex::new(deadlines),
             queue_lock: tokio::sync::Mutex::new(()),
             game_hold_lock: tokio::sync::Mutex::new(()),
             diag_lock: tokio::sync::Mutex::new(()),
@@ -681,6 +686,7 @@ impl DownloadManager {
     /// lies inside the download folder.
     pub async fn delete_download(&self, id: i64, delete_file: bool) -> Result<(), ManagerError> {
         self.forget_recovery(id);
+        self.forget_finish_by(id).await;
         if let Some((control, mut done)) = self.active_handle(id) {
             control.cancel();
             let _ = tokio::time::timeout(Duration::from_secs(15), done.wait_for(|d| *d)).await;
@@ -1031,6 +1037,7 @@ impl DownloadManager {
             file_missing: rec.status == DownloadStatus::Completed && std::fs::symlink_metadata(&rec.destination).is_err(),
             auto_retry,
             verify: self.verify_of(rec, running),
+            finish_by: self.finish_by_of(rec, running, downloaded, total),
         }
     }
 
@@ -1084,7 +1091,11 @@ impl DownloadManager {
     async fn tick(&self) {
         let running: Vec<(i64, ProgressHandle, Option<u64>)> = {
             let active = self.inner.active.lock().unwrap();
-            active.iter().map(|(id, a)| (*id, a.progress.clone(), a.control.speed_limit())).collect()
+            // Its own limit and the "Finish by" pace, whichever is tighter.
+            active
+                .iter()
+                .map(|(id, a)| (*id, a.progress.clone(), [a.control.speed_limit(), a.control.pace()].into_iter().flatten().min()))
+                .collect()
         };
         // The tightest limit every download passes through (its own one is added below; a per-kind one is not known
         // here, so it shows through the smoothing as before).
@@ -1142,6 +1153,14 @@ impl DownloadManager {
                 connections,
                 retrying: is_retrying(&progress),
             });
+        }
+        let paced: Vec<(i64, u64, Option<u64>, u64)> = downloads.iter().map(|p| (p.id, p.downloaded, p.total_size, p.speed_bps)).collect();
+        for id in self.pace_deadlines(&paced) {
+            if !newly_running.contains(&id) {
+                if let Ok(dto) = self.dto_for(id).await {
+                    self.emit(ManagerEvent::Updated { download: dto });
+                }
+            }
         }
         for id in newly_running {
             match self.dto_for(id).await {

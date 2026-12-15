@@ -29,9 +29,9 @@ use download_manager::{
     ApiError, BatchPreview, BatchRequest, BatchResult, ConfirmPending, DiagnosticsDto, DownloadDetailDto, DownloadDto, DownloadManager,
     FileKind, FileTarget, HistoryDto, LeaveToBrowser, ListFilter, LogsDto, ManagerConfig, MediaAnalysisDto, MediaJobDto, MediaRequest,
     MetricsDto, MultiNetworkDto, NetworkDto, NewDownload, PauseQueue, PendingDto, PendingFolderQuery, PickedFolder, PlaceDownload,
-    PlaylistRequest, PreviewDto, QueueAction, QueueStateDto, QueuesDto, SaveQueue, Schedule, SetCredentials, SetFolderNames, SetGameMode,
-    SetMultiNetwork, SetNetwork, SetPowerAction, SetQueueConfig, SetSmartThrottle, SetSpeedLimit, SmartThrottleDto, SpeedLimitsDto,
-    StorageDto, VideoToolsDto,
+    PlaylistRequest, PreviewDto, QueueAction, QueueStateDto, QueuesDto, SaveQueue, Schedule, SetCredentials, SetFinishBy, SetFolderNames,
+    SetGameMode, SetMultiNetwork, SetNetwork, SetPowerAction, SetQueueConfig, SetSmartThrottle, SetSpeedLimit, SmartThrottleDto,
+    SpeedLimitsDto, StorageDto, VideoToolsDto,
 };
 use std::sync::Arc;
 use tauri::{Emitter, EventTarget, Manager, RunEvent, State, WebviewWindow};
@@ -157,6 +157,7 @@ command!(dismiss_pending_download, DismissPendingDownload, (token: u64) -> (), |
 command!(set_browser_confirm, SetBrowserConfirm, (enabled: bool) -> (), |m| m.set_browser_confirm(enabled));
 command!(set_video_bar, SetVideoBar, (enabled: bool) -> (), |m| m.set_video_bar(enabled));
 command!(set_leave_to_browser, SetLeaveToBrowser, (request: LeaveToBrowser) -> LeaveToBrowser, |m| m.set_leave_to_browser(request));
+command!(set_finish_by, SetFinishBy, (request: SetFinishBy) -> DownloadDto, |m| m.set_finish_by(request));
 
 /// What the UI's own title bar may ask of the window it is drawn in. Never another window: the action is
 /// applied to the calling window, and only the main window may call it (`authz.rs`).
@@ -1375,6 +1376,7 @@ pub fn run() {
             set_browser_confirm,
             set_video_bar,
             set_leave_to_browser,
+            set_finish_by,
             window_control,
             preview_batch,
             add_batch,

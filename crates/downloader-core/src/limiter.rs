@@ -108,6 +108,13 @@ impl Throttle {
         Self { buckets, waits: Arc::default() }
     }
 
+    /// The same throttle with one more bucket every chunk must also fit under.
+    #[must_use]
+    pub fn with(mut self, bucket: Arc<TokenBucket>) -> Self {
+        self.buckets.push(bucket);
+        self
+    }
+
     /// How many times a limit made this download wait so far. A limit shared with other downloads (the global
     /// one, Smart throttle's cap) holds each download well below its own value: waiting is the sure sign.
     pub fn waits(&self) -> u64 {
@@ -522,7 +529,9 @@ mod tests {
         let per = TokenBucket::new(Some(20_000_000));
         // global + smart + category + the download's own; without a category: three.
         assert_eq!(l.throttle_for(Some("video"), per.clone()).buckets.len(), 4);
-        assert_eq!(l.throttle_for(None, per).buckets.len(), 3);
+        assert_eq!(l.throttle_for(None, per.clone()).buckets.len(), 3);
+        let paced = l.throttle_for(None, per).with(TokenBucket::new(Some(100_000)));
+        assert_eq!((paced.buckets.len(), paced.min_rate()), (4, Some(100_000)), "the extra bucket counts like the others");
         assert!(l.any_limit());
         l.set_category("video", None);
         assert_eq!(l.category("video"), None);
