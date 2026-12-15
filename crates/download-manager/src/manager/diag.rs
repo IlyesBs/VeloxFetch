@@ -162,6 +162,13 @@ fn describe(kind: &RunEventKind) -> (&'static str, String) {
         RunEventKind::Verifying { publisher: None } => ("info", "Checking the file against the checksum you gave".to_string()),
         RunEventKind::Verified { publisher: Some(list) } => ("info", format!("The file matches the publisher's checksum ({list})")),
         RunEventKind::Verified { publisher: None } => ("info", "The file matches the checksum you gave".to_string()),
+        RunEventKind::FromNetwork { computer } => ("info", format!("Copying the file from {computer} on your home network instead of the internet")),
+        RunEventKind::NetworkCopyChecked { computer, samples } => {
+            ("info", format!("The copy from {computer} matches the internet's file at {samples} places: kept"))
+        }
+        RunEventKind::NetworkCopyRefused { computer, reason } => {
+            ("warn", format!("The copy from {computer} was not used ({reason}): downloading from the internet"))
+        }
     }
 }
 

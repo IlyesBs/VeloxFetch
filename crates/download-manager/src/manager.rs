@@ -26,6 +26,8 @@ mod recovery;
 pub(crate) use recovery::{DELAYS as RECOVERY_DELAYS, MAX_TRIES as RECOVERY_MAX_TRIES};
 mod archive;
 mod finish_by;
+mod home;
+pub use home::HOME_PORT;
 mod leave;
 mod pending;
 mod preview;
@@ -169,6 +171,8 @@ struct Inner {
     deadlines: Mutex<finish_by::Deadlines>,
     /// Archives looked into and files taken out of them (`archive.rs`), in memory only.
     archives: Mutex<archive::ArchiveState>,
+    /// Download once for the whole house (`home.rs`).
+    home: Mutex<home::HomeState>,
     /// Serialises gate changes (pause/resume queue, schedule boundaries).
     queue_lock: tokio::sync::Mutex<()>,
     /// Serialises Smart throttle's pause policy holding / letting go of the queue.
@@ -296,6 +300,7 @@ impl DownloadManager {
         let smart = smart_throttle::SmartState::load(&store);
         let multinet = multinet::MultiNet::load(&store);
         let deadlines = Self::load_deadlines(&store);
+        let home = home::HomeState::load(&store, settings_sealer.as_deref());
         let inner = Arc::new(Inner {
             cfg,
             store,
@@ -332,6 +337,7 @@ impl DownloadManager {
             recovery: Mutex::new(Default::default()),
             deadlines: Mutex::new(deadlines),
             archives: Mutex::new(Default::default()),
+            home: Mutex::new(home),
             queue_lock: tokio::sync::Mutex::new(()),
             game_hold_lock: tokio::sync::Mutex::new(()),
             diag_lock: tokio::sync::Mutex::new(()),
@@ -363,6 +369,8 @@ impl DownloadManager {
         }
         mgr.spawn_update_checks();
         mgr.spawn_tool_update_checks();
+        // Sharing with the other computers at home, when the user turned it on.
+        mgr.restart_home().await;
         Ok(mgr)
     }
 
@@ -554,6 +562,9 @@ impl DownloadManager {
         }
         self.policy_for_new_run(id, rec.priority);
         self.look_for_publisher_checksum(id, &rec, &control, &progress);
+        if let Some(find) = self.home_finder() {
+            control.set_local_finder(find);
+        }
         let dto = self.dto_for(id).await?;
         self.emit(ManagerEvent::Updated { download: dto.clone() });
         self.note_start(id, previous).await;
@@ -565,6 +576,11 @@ impl DownloadManager {
             let req = DownloadRequest::resume(id);
             let run = this.inner.downloader.download(&req, control, progress);
             let res = tracing::Instrument::instrument(run, tracing::info_span!("download", id)).await;
+            if let Ok(o) = &res {
+                if o.from_computer.is_some() {
+                    this.note_home_copy(o.size).await;
+                }
+            }
             this.finish(id, res.map(|_| ())).await;
             let _ = done_tx.send(true);
         });
@@ -866,6 +882,7 @@ impl DownloadManager {
         self.inner.shutting_down.store(true, Ordering::Relaxed); // no queue/power decisions while exiting
         self.inner.awake.lock().unwrap().take(); // the computer may sleep again
         self.cancel_archive_jobs();
+        self.stop_home();
         let running: Vec<_> = {
             let active = self.inner.active.lock().unwrap();
             active.values().map(|a| (a.control.clone(), a.done.clone())).collect()
@@ -911,7 +928,7 @@ impl DownloadManager {
         self.forget_publisher_lookup(id);
         let (last, peak) = tracker.map_or((0, 0), |t| (t.last_received, t.peak));
         if let Some(a) = &ended {
-            self.count_received(a.progress.received().saturating_sub(last));
+            self.count_received(a.progress.internet_received().saturating_sub(last));
         }
         self.note_end(id, ended.as_ref().map(|a| &a.progress), peak, &res).await;
         self.update_keep_awake(); // the computer may sleep again as soon as nothing downloads
@@ -1129,7 +1146,7 @@ impl DownloadManager {
                 t.peak = t.peak.max(connections);
                 let dt = now.duration_since(t.last_at).as_secs_f64().max(1e-3);
                 let delta = snap.downloaded.saturating_sub(t.last_bytes);
-                let received = progress.received();
+                let received = progress.internet_received();
                 self.count_received(received.saturating_sub(t.last_received));
                 t.last_received = received;
                 let inst = delta as f64 / dt;
@@ -1156,6 +1173,7 @@ impl DownloadManager {
                 },
                 connections,
                 retrying: is_retrying(&progress),
+                from_computer: progress.from_computer(),
             });
         }
         let paced: Vec<(i64, u64, Option<u64>, u64)> = downloads.iter().map(|p| (p.id, p.downloaded, p.total_size, p.speed_bps)).collect();

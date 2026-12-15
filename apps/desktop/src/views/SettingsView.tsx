@@ -9,6 +9,7 @@ import { ClipboardSettings } from "../components/ClipboardSettings";
 import { DesktopSettings } from "../components/DesktopSettings";
 import { DiagnosticsSettings } from "../components/DiagnosticsSettings";
 import { MultiNetworkSettings } from "../components/MultiNetworkSettings";
+import { HomeShareSettings } from "../components/HomeShareSettings";
 import { NetworkSettings } from "../components/NetworkSettings";
 import { PowerSettings } from "../components/PowerSettings";
 import { ProfilesSettings } from "../components/ProfilesSettings";
@@ -278,6 +279,7 @@ export function SettingsView() {
         <Group id="set-network">
           <NetworkSettings />
           <MultiNetworkSettings />
+          <HomeShareSettings />
         </Group>
 
         <Group id="set-schedule">

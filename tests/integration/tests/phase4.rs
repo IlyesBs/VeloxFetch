@@ -397,9 +397,11 @@ fn unknown_fields_and_bad_enum_values_are_rejected_at_the_boundary() {
         eta_secs: None,
         connections: 5,
         retrying: false,
+        from_computer: Some("Study PC".into()),
     })
     .unwrap();
     assert!(dto_json.get("speedBps").is_some() && dto_json.get("totalSize").is_some(), "camelCase for the UI: {dto_json}");
+    assert_eq!(dto_json["fromComputer"], "Study PC", "camelCase for the UI: {dto_json}");
 }
 
 #[tokio::test]

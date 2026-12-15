@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-find-home-computers"
+description = "Enables the find_home_computers command without any pre-configured scope."
+commands.allow = ["find_home_computers"]
+
+[[permission]]
+identifier = "deny-find-home-computers"
+description = "Denies the find_home_computers command without any pre-configured scope."
+commands.deny = ["find_home_computers"]

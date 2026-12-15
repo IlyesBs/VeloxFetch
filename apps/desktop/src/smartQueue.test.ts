@@ -205,4 +205,16 @@ describe("store", () => {
     const s3 = reduce(s2, { type: "tick", tick: { metrics, downloads: [{ id: 1, downloaded: 5, totalSize: 1000, speedBps: 0, etaSecs: null, connections: 0, retrying: true }] } });
     expect(s3.byId[1]!.retrying).toBe(true);
   });
+
+  it("shows which computer at home the bytes come from, and forgets it once they come from the internet", () => {
+    const s1 = reduce(initialState(), { type: "added", download: dl(1, { status: "downloading" }) });
+    const p = { id: 1, downloaded: 5, totalSize: 1000, speedBps: 9, etaSecs: null, connections: 2, retrying: false };
+    const s2 = reduce(s1, { type: "tick", tick: { metrics: s1.metrics, downloads: [{ ...p, fromComputer: "Living room" }] } });
+    expect(s2.byId[1]!.fromComputer).toBe("Living room");
+    const s3 = reduce(s2, { type: "tick", tick: { metrics: s2.metrics, downloads: [{ ...p, fromComputer: null }] } });
+    expect(s3.byId[1]!.fromComputer).toBeNull();
+    // Nothing changed: the same object (rows keep their identity).
+    const s4 = reduce(s3, { type: "tick", tick: { metrics: s3.metrics, downloads: [{ ...p }] } });
+    expect(s4.byId[1]).toBe(s3.byId[1]);
+  });
 });

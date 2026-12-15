@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-leave-home"
+description = "Enables the leave_home command without any pre-configured scope."
+commands.allow = ["leave_home"]
+
+[[permission]]
+identifier = "deny-leave-home"
+description = "Denies the leave_home command without any pre-configured scope."
+commands.deny = ["leave_home"]

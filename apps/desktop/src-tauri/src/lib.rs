@@ -27,11 +27,12 @@ use download_manager::profiles::{ProfileAction, ProfilesDto};
 use download_manager::relink::{NewLinkOutcome, UseNewLink};
 use download_manager::{
     ApiError, ArchiveJobDto, ArchiveListingDto, BatchPreview, BatchRequest, BatchResult, ConfirmPending, DiagnosticsDto, DownloadDetailDto,
-    DownloadDto, DownloadManager, ExtractFromArchive, FileKind, FileTarget, HistoryDto, LeaveToBrowser, ListFilter, LogsDto, ManagerConfig,
-    MediaAnalysisDto, MediaJobDto, MediaRequest, MetricsDto, MultiNetworkDto, NetworkDto, NewDownload, PauseQueue, PeekArchive, PendingDto,
-    PendingFolderQuery, PickedFolder, PlaceDownload, PlaylistRequest, PreviewDto, QueueAction, QueueStateDto, QueuesDto, SaveQueue,
-    Schedule, SetCredentials, SetFinishBy, SetFolderNames, SetGameMode, SetMultiNetwork, SetNetwork, SetPowerAction, SetQueueConfig,
-    SetSmartThrottle, SetSpeedLimit, SmartThrottleDto, SpeedLimitsDto, StorageDto, VideoToolsDto,
+    DownloadDto, DownloadManager, ExtractFromArchive, FileKind, FileTarget, HistoryDto, HomeComputerDto, HomeShareDto, LeaveToBrowser,
+    ListFilter, LogsDto, ManagerConfig, MediaAnalysisDto, MediaJobDto, MediaRequest, MetricsDto, MultiNetworkDto, NetworkDto, NewDownload,
+    PauseQueue, PeekArchive, PendingDto, PendingFolderQuery, PickedFolder, PlaceDownload, PlaylistRequest, PreviewDto, QueueAction,
+    QueueStateDto, QueuesDto, SaveQueue, Schedule, SetCredentials, SetFinishBy, SetFolderNames, SetGameMode, SetHomeShare, SetMultiNetwork,
+    SetNetwork, SetPowerAction, SetQueueConfig, SetSmartThrottle, SetSpeedLimit, SmartThrottleDto, SpeedLimitsDto, StorageDto,
+    VideoToolsDto,
 };
 use std::sync::Arc;
 use tauri::{Emitter, EventTarget, Manager, RunEvent, State, WebviewWindow};
@@ -163,6 +164,12 @@ command!(extract_from_archive, ExtractFromArchive, (request: ExtractFromArchive)
 command!(list_archive_jobs, ListArchiveJobs, () -> Vec<ArchiveJobDto>, |m| async { Ok::<_, download_manager::ManagerError>(m.list_archive_jobs()) });
 command!(cancel_archive_job, CancelArchiveJob, (id: u64) -> (), |m| async { m.cancel_archive_job(id) });
 command!(remove_archive_job, RemoveArchiveJob, (id: u64) -> (), |m| async { m.remove_archive_job(id) });
+command!(get_home_share, GetHomeShare, () -> HomeShareDto, |m| async { Ok::<_, download_manager::ManagerError>(m.home_share()) });
+command!(set_home_share, SetHomeShare, (request: SetHomeShare) -> HomeShareDto, |m| m.set_home_share(request));
+command!(new_home_code, NewHomeCode, () -> HomeShareDto, |m| m.new_home_code());
+command!(join_home, JoinHome, (code: String) -> HomeShareDto, |m| async move { m.join_home(&code).await });
+command!(leave_home, LeaveHome, () -> HomeShareDto, |m| m.leave_home());
+command!(find_home_computers, FindHomeComputers, () -> Vec<HomeComputerDto>, |m| m.find_home_computers());
 
 /// What the UI's own title bar may ask of the window it is drawn in. Never another window: the action is
 /// applied to the calling window, and only the main window may call it (`authz.rs`).
@@ -682,6 +689,16 @@ fn dev_overrides(cfg: &mut ManagerConfig) {
             .collect();
         cfg.client.spread_any_link = true;
         cfg.test_networks = Some(nets);
+    }
+    // Home network (download once for the whole house): the port this copy answers on, and the ports of the other
+    // copies it asks (`port,port,...` on this computer) instead of the home network's broadcast. Debug builds only.
+    if let Some(port) = dev_only("VELOX_HOME_PORT").and_then(|v| v.parse::<u16>().ok()) {
+        cfg.home_port = port;
+    }
+    if let Some(v) = dev_only("VELOX_HOME_PEERS") {
+        cfg.home_peers = Some(
+            v.split(',').filter_map(|p| p.trim().parse::<u16>().ok()).map(|p| std::net::SocketAddr::from(([127, 0, 0, 1], p))).collect(),
+        );
     }
     // The publisher's checksum next to plain http links (the test servers are local, plain http). Debug builds only.
     if dev_only("VELOX_PUBLISHER_HTTP").is_some() {
@@ -1359,6 +1376,12 @@ pub fn run() {
             list_archive_jobs,
             cancel_archive_job,
             remove_archive_job,
+            get_home_share,
+            set_home_share,
+            new_home_code,
+            join_home,
+            leave_home,
+            find_home_computers,
             window_control,
             preview_batch,
             add_batch,

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-join-home"
+description = "Enables the join_home command without any pre-configured scope."
+commands.allow = ["join_home"]
+
+[[permission]]
+identifier = "deny-join-home"
+description = "Denies the join_home command without any pre-configured scope."
+commands.deny = ["join_home"]

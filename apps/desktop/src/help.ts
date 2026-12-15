@@ -22,6 +22,7 @@ export const TOPICS: HelpTopic[] = [
   { id: "speed", icon: "gamepad", section: "set-speed" },
   { id: "finish", icon: "clock" },
   { id: "archive", icon: "archive" },
+  { id: "home", icon: "network", section: "set-network" },
   { id: "failed", icon: "retry" },
   { id: "desktop", icon: "app", section: "set-general" },
   { id: "safe", icon: "shield", section: "set-folders" },
@@ -49,6 +50,7 @@ const NAMES: Record<string, Key> = {
   copy: "diag.copy",
   finishBy: "fb.title",
   lookInside: "arc.menu",
+  homeTitle: "home.title",
 };
 
 export const title = (topic: HelpTopic) => t(`help.${topic.id}.title` as Key);

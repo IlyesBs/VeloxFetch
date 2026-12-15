@@ -117,6 +117,14 @@ files from the end of the archive in a second, without downloading it. Tick the 
 downloaded and unpacked, into a folder named after the archive. Each file is checked against the archive's checksum
 before it is kept, and nothing is ever written outside that folder.
 
+### Download once for the whole house
+A game patch or a system image downloaded on one computer at home doesn't need to come over the internet again on
+the others. Make a home code in **Settings > Network** and enter it on your other computers. A computer that shares
+offers its finished downloads, and one that asks gets the very same file (same link, size and version) from it at
+home-network speed. Pieces of the copy are compared with the internet's file before it is kept, so a different file
+never gets in. It's off until you turn it on, only computers with your code are answered, and only on your home
+network.
+
 ### Smart download queue and scheduling
 Create several queues, each with a few plain rules (time windows, idle-only, not on mobile data, pause while the
 connection is busy, big files here…). Give each download High / Normal / Low priority, start it now, later or at a
