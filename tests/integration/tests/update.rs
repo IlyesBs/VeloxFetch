@@ -68,6 +68,10 @@ impl Release {
     }
 
     async fn manager(&self, dir: &Path) -> DownloadManager {
+        self.manager_at(dir, Version(1, 0, 0)).await
+    }
+
+    async fn manager_at(&self, dir: &Path, current: Version) -> DownloadManager {
         let mut cfg = ManagerConfig::new(dir.join("state.db"), dir.join("dl"));
         let keys = TrustedKeys::parse(&format!("{KEY_PREFIX} {}\n", to_hex(signer().verifying_key().as_bytes()))).unwrap();
         cfg.update = Some(UpdateConfig {
@@ -76,7 +80,7 @@ impl Release {
             feed: self.server.url("/feed/latest.json"),
             release_page: "https://example.invalid/releases".into(),
             latest_release: None,
-            current: Version(1, 0, 0),
+            current,
             kind: Some(kind().0.into()),
             allow_loopback_http: true,
             first_check: Duration::from_secs(3600),
@@ -102,8 +106,12 @@ async fn a_signed_newer_version_is_found_downloaded_verified_and_handed_over() {
     assert_eq!((plan.version.as_str(), plan.kind.as_str()), ("2.0.0", kind().0));
     assert_eq!(std::fs::read(&plan.path).unwrap(), *rel.data);
     assert_eq!(plan.path, dir.join("updates").join(kind().1));
-    // Nothing else is left in the folder.
-    assert_eq!(std::fs::read_dir(dir.join("updates")).unwrap().count(), 1);
+    // Nothing else is left in the folder but the signed manifest, exactly as it was received.
+    assert_eq!(std::fs::read_dir(dir.join("updates")).unwrap().count(), 3);
+    let keys = TrustedKeys::parse(&format!("{KEY_PREFIX} {}\n", to_hex(signer().verifying_key().as_bytes()))).unwrap();
+    let policy = Policy { product: "VeloxFetch".into(), url_prefix: rel.prefix(), allow_loopback_http: true };
+    let (manifest, signature) = (std::fs::read(&plan.manifest).unwrap(), std::fs::read(&plan.signature).unwrap());
+    assert!(update_verify::verify_manifest(&manifest, &signature, &keys, &policy).is_ok());
     // A check while it is ready does not throw the verified package away.
     assert_eq!(m.check_for_updates().await.phase, "ready");
     // Changed on disk after it was verified: refused, and back to "download it again".
@@ -303,4 +311,74 @@ async fn the_newest_release_is_announced_without_a_signed_manifest() {
     rel.publish("2.1.0", 2000, &signer());
     let s = m.check_for_updates().await;
     assert_eq!((s.phase, s.version.as_deref()), ("available", Some("2.1.0")), "{s:?}");
+}
+
+async fn wait_for(mut ok: impl AsyncFnMut() -> bool) {
+    let since = std::time::Instant::now();
+    while !ok().await {
+        assert!(since.elapsed() < Duration::from_secs(30), "timed out");
+        tokio::time::sleep(Duration::from_millis(30)).await;
+    }
+}
+
+/// What was downloading when the app closed to be updated goes on by itself in the new version, once. What the user had
+/// paused stays paused, and an ordinary restart never starts anything.
+#[tokio::test]
+async fn downloads_go_on_by_themselves_after_an_update_and_only_then() {
+    use download_manager::{DownloadStatus, NewDownload, SetSpeedLimit, SpeedTarget};
+    const SLOW: Option<u64> = Some(300 * 1024);
+    let rel = Release::new().await;
+    let data = random_data(6 * 1024 * 1024, 77);
+    let files = serve(data.clone()).await;
+    let dir = temp("resume");
+    let open = |version: Version, bps: Option<u64>| {
+        let (rel, dir) = (&rel, &dir);
+        async move {
+            let m = rel.manager_at(dir, version).await;
+            m.set_speed_limit(SetSpeedLimit { target: SpeedTarget::Global, bytes_per_sec: bps }).await.unwrap();
+            m
+        }
+    };
+    let m = open(Version(1, 0, 0), SLOW).await;
+    let new = |path: &str| NewDownload { url: files.url(path), ..Default::default() };
+    let running = m.create_download(new("/running.bin")).await.unwrap().id;
+    let paused = m.create_download(new("/paused.bin")).await.unwrap().id;
+    let status = |m: &DownloadManager, id: i64| {
+        let m = m.clone();
+        async move { m.get_download(id).await.unwrap().status }
+    };
+    for id in [running, paused] {
+        wait_for(async || status(&m, id).await == DownloadStatus::Downloading).await;
+    }
+    m.pause_download(paused).await.unwrap();
+    wait_for(async || status(&m, paused).await == DownloadStatus::Paused).await;
+
+    // Noted, but the version did not change (the update did not happen): nothing starts.
+    m.resume_after_update();
+    m.shutdown().await;
+    let m = open(Version(1, 0, 0), SLOW).await;
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert_eq!(status(&m, running).await, DownloadStatus::Paused, "an ordinary restart starts nothing");
+
+    // Really updated: it goes on, the paused one does not.
+    m.start_download(running).await.unwrap();
+    wait_for(async || status(&m, running).await == DownloadStatus::Downloading).await;
+    m.resume_after_update();
+    m.shutdown().await;
+    let m = open(Version(2, 0, 0), None).await;
+    wait_for(async || status(&m, running).await == DownloadStatus::Completed).await;
+    assert_eq!(status(&m, paused).await, DownloadStatus::Paused);
+    let saved = m.get_download(running).await.unwrap().destination;
+    assert_eq!(std::fs::read(saved).unwrap(), *data);
+
+    // The system's installer was opened and the app stayed: forgotten.
+    m.start_download(paused).await.unwrap();
+    m.resume_after_update();
+    m.forget_resume_after_update();
+    m.pause_download(paused).await.ok();
+    m.shutdown().await;
+    let m = open(Version(3, 0, 0), SLOW).await;
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert_ne!(status(&m, paused).await, DownloadStatus::Downloading);
+    m.shutdown().await;
 }

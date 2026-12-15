@@ -29,6 +29,8 @@ const AUTO_KEY: &str = "update.auto";
 /// The newest `released` of a manifest accepted so far (a replayed older manifest is refused).
 const RELEASED_KEY: &str = "update.released";
 const CHECKED_KEY: &str = "update.checked";
+/// The downloads running when the app closed to be updated.
+const RESUME_KEY: &str = "update.resume";
 /// A server that sends nothing for this long is given up.
 const STALL: Duration = Duration::from_secs(60);
 
@@ -67,12 +69,14 @@ pub(crate) struct UpdateState {
     newer: Option<Version>,
     package: Option<Package>,
     ready: Option<PathBuf>,
+    /// The manifest and its signature as they came, for the part of a Linux update that runs as administrator.
+    signed: Option<(Vec<u8>, Vec<u8>)>,
     checked_at: Option<u64>,
 }
 
 impl Default for UpdateState {
     fn default() -> Self {
-        Self { phase: Phase::Idle, error: None, newer: None, package: None, ready: None, checked_at: None }
+        Self { phase: Phase::Idle, error: None, newer: None, package: None, ready: None, signed: None, checked_at: None }
     }
 }
 
@@ -94,6 +98,9 @@ pub struct UpdatePlan {
     pub sha256: [u8; 32],
     /// `nsis`, `appimage`, `deb`, `rpm` or `dmg`.
     pub kind: String,
+    /// The signed manifest and its signature, as files next to the package.
+    pub manifest: PathBuf,
+    pub signature: PathBuf,
 }
 
 fn now() -> u64 {
@@ -265,7 +272,8 @@ impl DownloadManager {
                     s.newer = None;
                     s.package = None;
                 }
-                Ok(Choice::Available(package, version)) => {
+                Ok(Choice::Available(package, version, signed)) => {
+                    s.signed = Some(signed);
                     s.phase = Phase::Available;
                     s.newer = Some(version);
                     s.package = Some(package);
@@ -323,7 +331,7 @@ impl DownloadManager {
         }
         Ok(match decision {
             Decision::UpToDate => Choice::UpToDate,
-            Decision::Available(p) => Choice::Available(p, m.version),
+            Decision::Available(p) => Choice::Available(p, m.version, (manifest, signature)),
             Decision::NoPackage => Choice::NoPackage(m.version),
         })
     }
@@ -461,11 +469,11 @@ impl DownloadManager {
     /// The verified package, checked once more, for the app to install.
     pub async fn prepare_update_install(&self) -> Result<UpdatePlan, ManagerError> {
         self.update_cfg().ok_or_else(|| ManagerError::invalid("this copy of VeloxFetch cannot update itself"))?;
-        let (path, package, newer) = {
+        let (path, package, newer, signed) = {
             let s = self.update_state();
-            (s.ready.clone(), s.package.clone(), s.newer)
+            (s.ready.clone(), s.package.clone(), s.newer, s.signed.clone())
         };
-        let (Some(path), Some(package), Some(newer)) = (path, package, newer) else {
+        let (Some(path), Some(package), Some(newer), Some(signed)) = (path, package, newer, signed) else {
             return Err(ManagerError::invalid("the update is not downloaded yet"));
         };
         let (p, pkg) = (path.clone(), package.clone());
@@ -481,7 +489,13 @@ impl DownloadManager {
             });
             return Err(ManagerError::invalid("the downloaded update changed on disk; download it again"));
         }
+        let manifest = self.update_dir().join("latest.json");
+        let signature = self.update_dir().join("latest.json.sig");
+        std::fs::write(&manifest, &signed.0).map_err(|e| ManagerError::Internal(e.to_string()))?;
+        std::fs::write(&signature, &signed.1).map_err(|e| ManagerError::Internal(e.to_string()))?;
         Ok(UpdatePlan {
+            manifest,
+            signature,
             path,
             version: newer.to_string(),
             size: package.size,
@@ -490,9 +504,51 @@ impl DownloadManager {
         })
     }
 
-    /// The install could not start (the app stays as it is).
-    pub fn update_install_failed(&self) {
-        self.set_update(|s| s.error = Some("install"));
+    /// The update was not installed (the app stays as it is). `cancelled`: the user did not give the permission.
+    pub fn update_install_failed(&self, cancelled: bool) {
+        self.forget_resume_after_update();
+        self.set_update(|s| s.error = Some(if cancelled { "cancelled" } else { "install" }));
+    }
+
+    /// The version this copy is (the build's; a test's own).
+    fn this_version(&self) -> String {
+        self.inner.cfg.update.as_ref().map_or_else(|| env!("CARGO_PKG_VERSION").to_string(), |c| c.current.to_string())
+    }
+
+    /// The app closes to be updated: note what is downloading, so that the new version goes on with it by itself.
+    pub fn resume_after_update(&self) {
+        let running: Vec<i64> = self.inner.active.lock().unwrap().keys().copied().collect();
+        let _ = self.inner.store.set_setting(RESUME_KEY, &serde_json::to_string(&(self.this_version(), running)).unwrap_or_default());
+    }
+
+    /// The app stays open after all (the system's installer was opened): nothing is started by itself later.
+    pub fn forget_resume_after_update(&self) {
+        let _ = self.inner.store.set_setting(RESUME_KEY, "");
+    }
+
+    /// The first start of the new version: what was downloading goes on. Once, and only if the version really changed: an
+    /// ordinary start never starts a download by itself.
+    pub(super) fn spawn_resume_after_update(&self) {
+        let noted = self.inner.store.get_setting(RESUME_KEY).ok().flatten().filter(|s| !s.is_empty());
+        let Some(noted) = noted else { return };
+        self.forget_resume_after_update();
+        let Ok((version, ids)) = serde_json::from_str::<(String, Vec<i64>)>(&noted) else { return };
+        if version == self.this_version() {
+            return;
+        }
+        let mgr = self.clone();
+        tokio::spawn(async move {
+            for id in ids {
+                // Finished, removed or cancelled meanwhile: nothing to do.
+                let waiting = mgr
+                    .get_download(id)
+                    .await
+                    .is_ok_and(|d| matches!(d.status, downloader_core::DownloadStatus::Paused | downloader_core::DownloadStatus::Queued));
+                if waiting {
+                    let _ = mgr.start_download(id).await;
+                }
+            }
+        });
     }
 
     /// Check now and then, in the background, when the user wants it (on by default). Only a check: the package
@@ -531,7 +587,7 @@ fn released_version(release_page: &str, final_url: &str) -> Option<Version> {
 /// What a check found.
 enum Choice {
     UpToDate,
-    Available(Package, Version),
+    Available(Package, Version, (Vec<u8>, Vec<u8>)),
     NoPackage(Version),
 }
 

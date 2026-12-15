@@ -197,7 +197,7 @@ export const api = {
   checkForUpdates: () => call<UpdateStatus>("check_for_updates"),
   downloadUpdate: () => call<UpdateStatus>("download_update"),
   /** "restart": the app closes and the new version takes over; "opened": the system's installer is open. */
-  installUpdate: () => call<"restart" | "opened">("install_update"),
+  installUpdate: () => call<"restart" | "opened" | "cancelled">("install_update"),
   setUpdateAuto: (enabled: boolean) => call<UpdateStatus>("set_update_auto", { enabled }),
   openReleasePage: () => call<void>("open_release_page"),
   setSmartThrottle: (request: SetSmartThrottle) => call<SmartThrottle>("set_smart_throttle", { request }),

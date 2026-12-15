@@ -444,14 +444,27 @@ async fn install_update(window: WebviewWindow, state: State<'_, AppState>) -> Re
         return Ok("opened");
     }
     let p = plan.clone();
-    let outcome = tokio::task::spawn_blocking(move || system_integration::update::install(&p.kind, &p.path, p.size, &p.sha256)).await;
+    // What is downloading goes on by itself in the new version.
+    state.manager.resume_after_update();
+    let outcome = tokio::task::spawn_blocking(move || {
+        system_integration::update::install(&p.kind, &p.path, p.size, &p.sha256, Some((p.manifest.as_path(), p.signature.as_path())))
+    })
+    .await;
     match outcome {
         Ok(Ok(system_integration::update::Installed::Restart)) => {
             tracing::info!(version = %plan.version, "installing the update: VeloxFetch closes");
             window.app_handle().exit(0);
             Ok("restart")
         }
-        Ok(Ok(system_integration::update::Installed::Opened)) => Ok("opened"),
+        Ok(Ok(system_integration::update::Installed::Opened)) => {
+            state.manager.forget_resume_after_update();
+            Ok("opened")
+        }
+        Ok(Err(e)) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+            tracing::info!("the update was not installed: the permission was not given");
+            state.manager.update_install_failed(true);
+            Ok("cancelled")
+        }
         other => {
             let why = match other {
                 Ok(Err(e)) => e.to_string(),
@@ -459,7 +472,7 @@ async fn install_update(window: WebviewWindow, state: State<'_, AppState>) -> Re
                 Ok(Ok(_)) => String::new(),
             };
             tracing::warn!(error = %why, "the update could not be installed");
-            state.manager.update_install_failed();
+            state.manager.update_install_failed(false);
             Err(ApiError { code: "update", message: "the update could not be started".into() })
         }
     }
@@ -496,6 +509,11 @@ const UPDATE_KEYS: &str = include_str!("../update-keys.txt");
 mod identity;
 use identity::{LATEST_RELEASE, PRODUCT, RELEASE_PAGE, UPDATE_FEED, UPDATE_PACKAGES};
 
+/// What a signed manifest must name, and the only folder its packages may come from (constants of the build).
+fn update_policy() -> update_verify::Policy {
+    update_verify::Policy { product: PRODUCT.into(), url_prefix: UPDATE_PACKAGES.into(), allow_loopback_http: false }
+}
+
 /// Where updates come from. Debug builds never ask the real release server: only a local one, when the end-to-end
 /// test sets it up (`VELOX_UPDATE_FEED`, `VELOX_UPDATE_PREFIX`, `VELOX_UPDATE_KEYS`).
 fn update_config() -> Option<download_manager::UpdateConfig> {
@@ -504,7 +522,7 @@ fn update_config() -> Option<download_manager::UpdateConfig> {
         keys: update_verify::TrustedKeys::parse(UPDATE_KEYS)
             .map_err(|e| tracing::error!(error = %e, "the trusted update keys of this build are unreadable: no updates"))
             .ok()?,
-        policy: update_verify::Policy { product: PRODUCT.into(), url_prefix: UPDATE_PACKAGES.into(), allow_loopback_http: false },
+        policy: update_policy(),
         feed: UPDATE_FEED.into(),
         release_page: RELEASE_PAGE.into(),
         // The newest GitHub release is watched too: without a trusted key (or a signed manifest on the release) a
@@ -1122,6 +1140,16 @@ fn install_video_tools_cli() -> i32 {
 pub fn run() {
     // Before any thread: the web view's processes inherit it (Linux AppImage only, see media_env.rs).
     media_env::prepare();
+    // The administrator's part of an update (Linux packages): nothing else of the app runs.
+    #[cfg(target_os = "linux")]
+    if std::env::args_os().nth(1).is_some_and(|a| a == system_integration::update::APPLY_UPDATE_ARG) {
+        let files: Vec<_> = std::env::args_os().skip(2).collect();
+        let code = match (update_verify::TrustedKeys::parse(UPDATE_KEYS), update_verify::Version::parse(env!("CARGO_PKG_VERSION"))) {
+            (Ok(keys), Some(current)) => system_integration::update::apply_update_cli(&files, &keys, &update_policy(), current),
+            _ => 1,
+        };
+        std::process::exit(code);
+    }
     if std::env::args().skip(1).any(|a| a == "--install-video-tools") {
         std::process::exit(install_video_tools_cli());
     }

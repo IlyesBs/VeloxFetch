@@ -156,6 +156,12 @@ jobs:
           path: artifacts
       - name: Collect every system's packages and check them (SHA-256)
         run: bash scripts/ci-release.sh collect artifacts out
+      # The only step that sees the key (the encrypted key file and its passphrase, secrets of the "release" environment).
+      - name: Sign the list installed copies update from
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          UPDATE_SIGNING_PASSPHRASE: ${{ secrets.UPDATE_SIGNING_PASSPHRASE }}
+        run: bash scripts/ci-release.sh sign out
       - name: Publish as the latest release
         env:
           GH_TOKEN: ${{ github.token }}

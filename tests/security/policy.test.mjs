@@ -290,11 +290,27 @@ test("updates are only our own signed design (Phase 19, docs/auto-update.md)", (
   assert.ok(setup.indexOf("verify(") > 0 && setup.indexOf("verify(") < setup.indexOf("ShellExecuteExW(&mut"), "the setup is checked before it is started");
   const install = inst.slice(inst.indexOf("pub fn install("), inst.indexOf("pub fn replace_file("));
   assert.ok(install.indexOf("verify(") < install.indexOf("open_with_system("), "a package is checked before it is opened");
+  // Linux packages: what runs as administrator is the installed program, and it believes the publisher's signature only:
+  // the manifest is verified, then the package is copied where only the administrator can write, then that copy installed.
+  const admin = inst.slice(inst.indexOf("pub fn apply_update_cli("), inst.indexOf("fn checked_package("));
+  assert.ok(admin.indexOf("checked_package(") > 0 && admin.indexOf("checked_package(") < admin.indexOf("replace_file(") && admin.indexOf("replace_file(") < admin.indexOf("install_package("));
+  assert.match(admin, /\.mode\(0o700\)\.create\(&dir\)/);
+  assert.match(inst, /const LINUX_PROGRAM: &str = "\/usr\/bin\/velox-desktop";/);
+  assert.match(inst, /m\.uid\(\) == 0 && m\.mode\(\) & 0o022 == 0/, "never a program the user could change");
+  const pm = inst.slice(inst.indexOf("fn install_package("), inst.indexOf("pub fn replace_file("));
+  assert.match(pm, /\.env_clear\(\)/);
+  assert.doesNotMatch(pm, /"(\/usr)?(\/bin\/)?(sh|bash)"/, "no shell");
   // Only a constant https page is ever opened in the browser.
   assert.match(inst.slice(inst.indexOf("pub fn open_release_page(")), /starts_with\("https:\/\/"\)/);
   // The private key never enters the repository, and the passphrase never comes from a variable or an argument.
   const tool = read("scripts", "update-key.mjs");
-  assert.doesNotMatch(tool, /process\.env/);
+  // One exception, the owner's choice: the Build workflow signs with two secrets that only its signing step can see.
+  assert.equal((tool.match(/process\.env/g) ?? []).length, 1);
+  assert.match(tool, /const \{ GITHUB_ACTIONS, UPDATE_SIGNING_KEY, UPDATE_SIGNING_PASSPHRASE \} = process\.env;\s*\n\s*if \(GITHUB_ACTIONS !== "true"\) fail/);
+  const wf = read(".github", "workflows", "build.yml");
+  assert.equal((wf.match(/secrets\.UPDATE_SIGNING_KEY/g) ?? []).length, 1);
+  assert.match(wf, /UPDATE_SIGNING_PASSPHRASE: \$\{\{ secrets\.UPDATE_SIGNING_PASSPHRASE \}\}\s*\n\s*run: bash scripts\/ci-release\.sh sign out\s*\n/);
+  assert.ok(wf.indexOf("secrets.UPDATE_SIGNING_KEY") > wf.indexOf("  release:\n"), "only in the publishing job, after the builds");
   assert.match(tool, /isTTY/);
   for (const f of walk(ROOT)) {
     // The tools that read key files name their format; a key file is anything else that holds it.

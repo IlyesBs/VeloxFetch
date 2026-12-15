@@ -148,11 +148,13 @@ Secrets (a site's cookies or auth header for a paused download) are sealed with 
 system's credential store, never in a file.
 
 ### Secure in-app updates
-Settings → Updates (and the status bar) tells you when a newer version exists and opens its release page. The app can
-also download and install a signed update on request (the Windows setup, an AppImage that replaces itself, or the system
-installer for `.deb` / `.rpm` / `.dmg`); releases are not signed for this yet, so install them from the
-release page. Only an update signed with the publisher's offline Ed25519 key is accepted, it is never older than what you have, and its
-exact size and checksum are verified before it is kept and again before it is installed.
+When a newer version exists, a bar on every screen offers it: press **Update** and VeloxFetch downloads it, installs it
+and opens again by itself; downloads that were running go on. Windows asks its usual question, and a `.deb` / `.rpm`
+install asks for your password; there is no installer to click through. The portable copy opens the release page
+instead. Versions before 2.2.0 have to be updated by hand once.
+
+Only an update signed with the publisher's Ed25519 key is accepted, it is never older than what you have, and its exact
+size and checksum are verified before it is kept and again before it is installed.
 
 ### On the desktop
 Closing the window keeps VeloxFetch in the tray; it can start at login (hidden in the tray, minimized or with its
