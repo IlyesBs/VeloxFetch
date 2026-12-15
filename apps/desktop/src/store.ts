@@ -10,7 +10,7 @@
 //    removed or changes status, never on progress ticks.
 
 import { markShown } from "./ui/entrance";
-import type { Download, DownloadStatus, ManagerEvent, MediaJob, Metrics, PendingDownload, Profiles, Progress, Queues, QueueState, UpdateStatus, VideoTools } from "./types";
+import type { Download, DownloadStatus, ManagerEvent, MediaJob, Metrics, PendingDownload, Profiles, Progress, Queues, QueueState, UpdateStatus, VideoTools, ArchiveJob } from "./types";
 
 export type GroupName = "active" | "queued" | "paused" | "failed" | "completed" | "cancelled";
 export type Groups = Record<GroupName, number[]>;
@@ -44,6 +44,8 @@ export interface State {
   videoTools: VideoTools | null;
   /** Browser downloads waiting for the user (oldest first). */
   pending: PendingDownload[];
+  /** Files being taken out of archives ("Look inside"), oldest first. */
+  archives: ArchiveJob[];
   /** Stream (HLS / DASH) downloads, oldest first. A separate list: they are not rows of the download list. */
   media: MediaJob[];
   toasts: Toast[];
@@ -133,6 +135,7 @@ export function initialState(): State {
     update: null,
     videoTools: null,
     pending: [],
+    archives: [],
     media: [],
     toasts: [],
   };
@@ -215,6 +218,15 @@ export function reduce(state: State, ev: ManagerEvent): State {
       const media = i < 0 ? [...state.media, ev.job] : state.media.map((j, k) => (k === i ? ev.job : j));
       return { ...state, media };
     }
+    case "archive": {
+      const i = state.archives.findIndex((j) => j.id === ev.job.id);
+      const archives = i < 0 ? [...state.archives, ev.job] : state.archives.map((j, k) => (k === i ? ev.job : j));
+      return { ...state, archives };
+    }
+    case "archiveRemoved":
+      return state.archives.some((j) => j.id === ev.id) ? { ...state, archives: state.archives.filter((j) => j.id !== ev.id) } : state;
+    case "archives":
+      return { ...state, archives: ev.jobs };
     case "mediaRemoved":
       return state.media.some((j) => j.id === ev.id) ? { ...state, media: state.media.filter((j) => j.id !== ev.id) } : state;
     case "pendingRemoved":

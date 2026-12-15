@@ -1,3 +1,4 @@
+import { looksLikeZip, openArchive } from "../archive";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../api";
@@ -370,6 +371,10 @@ export function AddDownload({ onBatch, onStream, onOpen }: { onBatch?: () => voi
                 {t("add.video")}
               </button>
             )}
+            <button type="button" className="popover-item" disabled={!url.trim()} onClick={pick(() => openArchive(url.trim()))} aria-haspopup="dialog" data-testid="archive-open" title={t("arc.menuTip")}>
+              <Icon name="archive" size={16} />
+              {t("arc.menu")}
+            </button>
             <button type="button" className="popover-item" onClick={pick(() => dialog.current?.showModal())} aria-haspopup="dialog" title={t("add.optionsTip")}>
               <Icon name="sliders" size={16} />
               {t("add.options")}
@@ -403,6 +408,21 @@ export function AddDownload({ onBatch, onStream, onOpen }: { onBatch?: () => voi
               <Icon name="shield" size={14} />
               {t("intel.check")}
             </button>
+            {looksLikeZip(url) && (
+              <button
+                type="button"
+                className="btn h-8 px-3 text-xs"
+                data-testid="add-look-inside"
+                title={t("arc.menuTip")}
+                onClick={() => {
+                  dialog.current?.close();
+                  openArchive(url.trim());
+                }}
+              >
+                <Icon name="archive" size={14} />
+                {t("arc.lookInside")}
+              </button>
+            )}
             {check.s === "checking" && (
               <span className="text-xs text-dim" role="status" data-testid="add-check-busy">
                 {t("intel.checking")}

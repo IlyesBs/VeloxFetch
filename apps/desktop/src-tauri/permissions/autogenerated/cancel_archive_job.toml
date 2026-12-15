@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-cancel-archive-job"
+description = "Enables the cancel_archive_job command without any pre-configured scope."
+commands.allow = ["cancel_archive_job"]
+
+[[permission]]
+identifier = "deny-cancel-archive-job"
+description = "Denies the cancel_archive_job command without any pre-configured scope."
+commands.deny = ["cancel_archive_job"]

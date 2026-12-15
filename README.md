@@ -111,6 +111,12 @@ the speed that is enough to be done a little early, holds the download to it and
 free; if it falls behind, it goes at full speed on its own. The card says "By 18:30 · on track", and your own speed
 limits are never changed.
 
+### Look inside a ZIP
+Need three files from a 40 GB archive? Paste its link and choose **Look inside…**: VeloxFetch reads the list of
+files from the end of the archive in a second, without downloading it. Tick the files you need and only those are
+downloaded and unpacked, into a folder named after the archive. Each file is checked against the archive's checksum
+before it is kept, and nothing is ever written outside that folder.
+
 ### Smart download queue and scheduling
 Create several queues, each with a few plain rules (time windows, idle-only, not on mobile data, pause while the
 connection is busy, big files here…). Give each download High / Normal / Low priority, start it now, later or at a

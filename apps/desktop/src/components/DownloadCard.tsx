@@ -19,6 +19,7 @@ import { ThreadMatrix } from "./ThreadMatrix";
 import { VerifyBadge } from "./VerifyBadge";
 import { FinishByBadge } from "./FinishBy";
 import { canFinishBy } from "../finishBy";
+import { looksLikeZip, openArchive } from "../archive";
 
 /** The one primary button a download offers in its current state. `round`: the card's circular style. */
 export function PrimaryAction({ d, compact = false, round = false, onSignIn }: { d: Download; compact?: boolean; round?: boolean; onSignIn?: () => void }) {
@@ -87,6 +88,7 @@ export function downloadMenu(d: Download, onOpen: (id: number) => void, onSignIn
     ...(d.status === "failed" && d.autoRetry ? [{ label: t("card.stopTrying"), icon: "pause" as const, onSelect: () => void actions.pause(d.id) }] : []),
     ...(canUseNewLink(d) ? [{ label: t("nl.menu"), icon: "link" as const, onSelect: () => openNewLink(d.id) }] : []),
     ...(canRedownload(d) ? [{ label: t("card.redownload"), icon: "download" as const, onSelect: () => void actions.redownload(d) }] : []),
+    ...(d.status !== "completed" && looksLikeZip(d.url) ? [{ label: t("arc.menu"), icon: "archive" as const, onSelect: () => openArchive(d.url) }] : []),
     ...(canFinishBy(d) ? [{ label: t("fb.menu"), icon: "clock" as const, onSelect: () => onOpen(d.id) }] : []),
     { label: t("card.details"), icon: "layers", onSelect: () => onOpen(d.id) },
     { label: t("card.copy"), icon: "copy", onSelect: () => void actions.copy(d.url) },

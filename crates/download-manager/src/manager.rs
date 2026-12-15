@@ -24,6 +24,7 @@ mod multinet;
 mod network;
 mod recovery;
 pub(crate) use recovery::{DELAYS as RECOVERY_DELAYS, MAX_TRIES as RECOVERY_MAX_TRIES};
+mod archive;
 mod finish_by;
 mod leave;
 mod pending;
@@ -166,6 +167,8 @@ struct Inner {
     recovery: Mutex<recovery::Recovery>,
     /// "Finish by" times and the pace they set (`finish_by.rs`).
     deadlines: Mutex<finish_by::Deadlines>,
+    /// Archives looked into and files taken out of them (`archive.rs`), in memory only.
+    archives: Mutex<archive::ArchiveState>,
     /// Serialises gate changes (pause/resume queue, schedule boundaries).
     queue_lock: tokio::sync::Mutex<()>,
     /// Serialises Smart throttle's pause policy holding / letting go of the queue.
@@ -328,6 +331,7 @@ impl DownloadManager {
             multinet: Mutex::new(multinet),
             recovery: Mutex::new(Default::default()),
             deadlines: Mutex::new(deadlines),
+            archives: Mutex::new(Default::default()),
             queue_lock: tokio::sync::Mutex::new(()),
             game_hold_lock: tokio::sync::Mutex::new(()),
             diag_lock: tokio::sync::Mutex::new(()),
@@ -862,6 +866,7 @@ impl DownloadManager {
     pub async fn shutdown(&self) {
         self.inner.shutting_down.store(true, Ordering::Relaxed); // no queue/power decisions while exiting
         self.inner.awake.lock().unwrap().take(); // the computer may sleep again
+        self.cancel_archive_jobs();
         let running: Vec<_> = {
             let active = self.inner.active.lock().unwrap();
             active.values().map(|a| (a.control.clone(), a.done.clone())).collect()

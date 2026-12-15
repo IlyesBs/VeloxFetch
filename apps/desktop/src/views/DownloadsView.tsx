@@ -3,6 +3,7 @@ import { actions } from "../actions";
 import { AddDownload } from "../components/AddDownload";
 import { BentoCards } from "../components/BentoCards";
 import { DownloadCard } from "../components/DownloadCard";
+import { ArchiveJobs } from "../components/ArchiveJobs";
 import { MediaJobs } from "../components/MediaJobs";
 import { mediaGroup } from "../mediaDetail";
 import { SidePanels } from "../components/SidePanels";
@@ -260,6 +261,7 @@ export function DownloadsView({
             </div>
           )}
 
+          <ArchiveJobs />
           <MediaJobs show={showVideo} />
 
           {total + streams > 0 &&
