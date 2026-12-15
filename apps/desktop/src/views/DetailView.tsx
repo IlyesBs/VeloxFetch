@@ -1,3 +1,4 @@
+import { FinishByControl } from "../components/FinishBy";
 import { getLang, t as tr, useT, type Key } from "../i18n";
 import { localError } from "../errors";
 import { useEffect, useState, type ReactNode } from "react";
@@ -278,6 +279,7 @@ export function DetailView({ id, onBack }: { id: number; onBack: () => void }) {
                 </button>
               </div>
             </div>
+            <FinishByControl d={d} />
           </div>
         </Card>
       </div>

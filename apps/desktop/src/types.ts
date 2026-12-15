@@ -59,6 +59,26 @@ export interface Download {
   autoRetry?: AutoRetry | null;
   /** Integrity check (feature #6): the checksum the file is (or was) checked against. */
   verify?: Verify | null;
+  /** "Finish by": the time it must be done by and how it stands. */
+  finishBy?: FinishBy | null;
+}
+
+/** "Finish by" (crates/download-manager/src/manager/finish_by.rs). */
+export interface FinishBy {
+  /** The time, in seconds since 1970. */
+  at: number;
+  /** onTrack: fast enough (held to `paceBps` while there is time to spare); behind: full speed, would be late;
+   *  late: the time passed; unknownSize: the size is unknown; waiting: not running. */
+  state: "onTrack" | "behind" | "late" | "unknownSize" | "waiting";
+  /** The speed it needs from now on (bytes/s). */
+  needBps: number | null;
+  /** The speed it is held to now (bytes/s); null: not held back. */
+  paceBps: number | null;
+}
+
+export interface SetFinishBy {
+  id: number;
+  at: number | null;
 }
 
 /** A file's integrity check: the publisher's checksum list found next to it on the site, or the user's own. */

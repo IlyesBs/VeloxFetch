@@ -105,6 +105,12 @@ One click — the status bar's gamepad, the tray menu, or Ctrl+G — and downloa
 (give way, a low speed limit, or pause), with a banner and a countdown, lifted when you turn it off or the timer
 ends.
 
+### Finish by
+Give a download a time instead of a speed: in an hour, tomorrow morning, or any date and time. VeloxFetch works out
+the speed that is enough to be done a little early, holds the download to it and leaves the rest of your connection
+free; if it falls behind, it goes at full speed on its own. The card says "By 18:30 · on track", and your own speed
+limits are never changed.
+
 ### Smart download queue and scheduling
 Create several queues, each with a few plain rules (time windows, idle-only, not on mobile data, pause while the
 connection is busy, big files here…). Give each download High / Normal / Low priority, start it now, later or at a

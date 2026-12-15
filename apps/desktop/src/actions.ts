@@ -18,6 +18,12 @@ export const actions = {
   setPriority: (id: number, p: Priority) => act(() => api.setPriority(id, p)),
   setDownloadLimit: (id: number, bps: number | null) =>
     act(() => api.setSpeedLimit({ kind: "download", id }, bps), bps ? t("act.limitOn") : t("act.limitOff")),
+  /** "Finish by": the answer is applied at once (the event follows). */
+  setFinishBy: async (id: number, at: number | null, done: string) => {
+    const d = await act(() => api.setFinishBy({ id, at }), done);
+    if (d) store.dispatch({ type: "updated", download: d });
+    return d;
+  },
   setGlobalLimit: (bps: number | null) =>
     act(() => api.setSpeedLimit({ kind: "global" }, bps), bps ? t("act.globalOn") : t("act.globalOff")),
   pauseQueue: (pauseRunning: boolean) =>
