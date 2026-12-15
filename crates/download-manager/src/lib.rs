@@ -17,6 +17,7 @@ mod manager;
 pub mod profiles;
 pub mod relink;
 pub mod validate;
+pub mod zipdir;
 
 pub use api::*;
 pub use batch::{BatchItem, BatchPreview, BatchRequest, BatchResult, ItemState, MAX_BATCH, MAX_GENERATED};

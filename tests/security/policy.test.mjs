@@ -1249,3 +1249,27 @@ test("finish by: the main window only, its own cap never saved as the user's lim
   }
   assert.match(read("apps", "desktop", "src-tauri", "capabilities", "main-window.json"), /"allow-set-finish-by"/);
 });
+
+test("look inside a ZIP: the main window only, files named by number, never written outside their folder", () => {
+  const zip = withoutTestModules(read("crates", "download-manager", "src", "zipdir.rs"));
+  assert.match(zip, /"\.\." => return None/, "a name that climbs out is refused");
+  assert.match(zip, /MAX_DIRECTORY: u64 = 64 \* 1024 \* 1024/);
+  assert.match(zip, /MAX_ENTRIES: u64 = 100_000/);
+  const arc = withoutTestModules(read("crates", "download-manager", "src", "manager", "archive.rs"));
+  assert.match(arc, /path_safety::ensure_within\(base, &target\)/);
+  assert.match(arc, /path_safety::create_no_follow\(&part\)/);
+  assert.match(arc, /path_safety::mark_downloaded\(&final_path/, "files taken out are marked as downloaded");
+  assert.match(arc, /out\.written != e\.size \|\| out\.crc\.sum\(\) != e\.crc/, "checked before it is kept");
+  assert.match(arc, /self\.written \+ buf\.len\(\) as u64 > self\.limit/, "never more than the archive says");
+  const api = read("crates", "download-manager", "src", "api.rs");
+  for (const s of ["PeekArchive", "ExtractFromArchive"]) {
+    assert.match(api, new RegExp(`#\\[serde\\(rename_all = "camelCase", deny_unknown_fields\\)\\]\\s*\\npub struct ${s}`));
+  }
+  assert.match(api, /pub struct ExtractFromArchive \{\s*pub token: u64,\s*pub entries: Vec<u32>,\s*\}/, "no path, offset or link from the page");
+  for (const c of ["peek-archive", "extract-from-archive", "list-archive-jobs", "cancel-archive-job", "remove-archive-job"]) {
+    for (const w of ["prompt-window", "indicator-window", "settings-window", "download-window"]) {
+      assert.doesNotMatch(read("apps", "desktop", "src-tauri", "capabilities", `${w}.json`), new RegExp(c));
+    }
+    assert.match(read("apps", "desktop", "src-tauri", "capabilities", "main-window.json"), new RegExp(`"allow-${c}"`));
+  }
+});

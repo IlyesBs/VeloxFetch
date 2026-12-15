@@ -40,6 +40,8 @@ import type {
   Download,
   LeaveToBrowser,
   SetFinishBy,
+  ArchiveJob,
+  ArchiveListing,
   FileKind,
   DownloadDetail,
   Logs,
@@ -216,6 +218,13 @@ export const api = {
   setLeaveToBrowser: (request: LeaveToBrowser) => call<LeaveToBrowser>("set_leave_to_browser", { request }),
   /** "Finish by": a time the download must be done by (seconds since 1970), or null to take it away. */
   setFinishBy: (request: SetFinishBy) => call<Download>("set_finish_by", { request }),
+  /** "Look inside" a ZIP: its list of files, read from its end (nothing else is downloaded). */
+  peekArchive: (url: string) => call<ArchiveListing>("peek_archive", { request: { url } }),
+  /** Download only these files of a listed archive (by their number in the list). */
+  extractFromArchive: (token: number, entries: number[]) => call<ArchiveJob>("extract_from_archive", { request: { token, entries } }),
+  listArchiveJobs: () => call<ArchiveJob[]>("list_archive_jobs"),
+  cancelArchiveJob: (id: number) => call<void>("cancel_archive_job", { id }),
+  removeArchiveJob: (id: number) => call<void>("remove_archive_job", { id }),
   /** The title bar's buttons and the frame theme, on this window only. Resolves whether it is maximized. */
   windowControl: (action: WindowAction, height?: number) => call<boolean>("window_control", { action, height }),
   installBrowserExtension: (browser: BrowserName | null) =>

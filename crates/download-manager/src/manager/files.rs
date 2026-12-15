@@ -28,6 +28,7 @@ impl DownloadManager {
                 (h.destination, true)
             }
             FileTarget::Media { id } => self.media_target(id)?,
+            FileTarget::Archive { id } => self.archive_target(id)?,
         };
         if self.inner.roots.check(&path).is_err() {
             return Err(ManagerError::invalid("that file is not in a download folder VeloxFetch knows"));

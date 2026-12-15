@@ -6,6 +6,8 @@ import { BatchDialog } from "./components/BatchDialog";
 import { ClipboardBanner } from "./components/ClipboardBanner";
 import { ExtensionBanner } from "./components/ExtensionBanner";
 import { MediaDialog } from "./components/MediaDialog";
+import { ArchiveDialog } from "./components/ArchiveDialog";
+import { OPEN_ARCHIVE } from "./archive";
 import { PendingDialog } from "./components/PendingDialog";
 import { NewLinkHost } from "./components/NewLinkDialog";
 import { GameModeBanner, toggleGameMode } from "./components/GameMode";
@@ -80,6 +82,13 @@ export default function App() {
   const [batch, setBatch] = useState<{ links: string } | null>(null);
   /** The video-stream dialog (HLS / DASH): closed (null) or open, optionally with a link to look at. */
   const [stream, setStream] = useState<{ url: string } | null>(null);
+  /** "Look inside" a ZIP: closed (null) or open on a link. */
+  const [peek, setPeek] = useState<string | null>(null);
+  useEffect(() => {
+    const open = (e: Event) => setPeek((e as CustomEvent<string>).detail);
+    window.addEventListener(OPEN_ARCHIVE, open);
+    return () => window.removeEventListener(OPEN_ARCHIVE, open);
+  }, []);
   const [dropping, setDropping] = useState(false);
   /** A browser download is asked about in its own small window; here only when that window could not open. */
   const [askHere, setAskHere] = useState(false);
@@ -294,6 +303,7 @@ export default function App() {
       />
       {batch && <BatchDialog initialLinks={batch.links} onClose={() => setBatch(null)} />}
       {stream && <MediaDialog initialUrl={stream.url} onClose={() => setStream(null)} />}
+      {peek && <ArchiveDialog url={peek} onClose={() => setPeek(null)} />}
       <PendingDialog which={(p) => askHere || p.fromApp} />
       <NewLinkHost />
       <Toasts />

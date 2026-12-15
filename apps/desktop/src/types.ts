@@ -338,7 +338,7 @@ export interface HistoryEntry {
 }
 
 /** A saved file to show or open: a download of the list or a history line (by id, never by path). */
-export type FileTarget = { kind: "download"; id: number } | { kind: "history"; id: number } | { kind: "media"; id: number };
+export type FileTarget = { kind: "download"; id: number } | { kind: "history"; id: number } | { kind: "media"; id: number } | { kind: "archive"; id: number };
 
 export type ProxyMode = "system" | "none" | "manual";
 
@@ -757,7 +757,52 @@ export type ManagerEvent =
   | { type: "mediaRemoved"; id: number }
   | { type: "profiles"; profiles: Profiles }
   | { type: "update"; update: UpdateStatus }
-  | { type: "videoTools"; tools: VideoTools };
+  | { type: "videoTools"; tools: VideoTools }
+  | { type: "archive"; job: ArchiveJob }
+  | { type: "archiveRemoved"; id: number }
+  /** The UI's own: the list of archive jobs, loaded at start. */
+  | { type: "archives"; jobs: ArchiveJob[] };
+
+/** "Look inside" a ZIP (crates/download-manager/src/manager/archive.rs): its files, read from its end. */
+export interface ArchiveListing {
+  /** Names this list when files are chosen. */
+  token: number;
+  archive: string;
+  totalSize: number;
+  files: ArchiveEntry[];
+}
+
+export interface ArchiveEntry {
+  index: number;
+  /** Its name in the archive, folders separated by "/". */
+  name: string;
+  size: number;
+  /** The bytes fetched for it. */
+  compressed: number;
+  kind: FileKind;
+  /** Why it cannot be taken out alone (encrypted, a compression the app does not unpack, an unsafe name); null: it can. */
+  whyNot: "encrypted" | "method" | "name" | null;
+}
+
+export type ArchiveStatus = "running" | "completed" | "failed" | "cancelled";
+
+/** Files being taken out of an archive. */
+export interface ArchiveJob {
+  id: number;
+  archive: string;
+  host: string;
+  status: ArchiveStatus;
+  filesTotal: number;
+  filesDone: number;
+  bytesDone: number;
+  bytesTotal: number;
+  sizeTotal: number;
+  current: string | null;
+  folder: string;
+  files: string[];
+  error: string | null;
+  errorCode: "damaged" | "network" | "write" | null;
+}
 
 /** Updates of VeloxFetch itself (Settings > Updates, the status bar). Checked in Rust against the publisher's signature. */
 export interface UpdateStatus {

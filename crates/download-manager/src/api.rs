@@ -321,6 +321,10 @@ pub enum FileTarget {
     Media {
         id: u64,
     },
+    /// Files taken out of an archive (the one file once finished, else their folder).
+    Archive {
+        id: u64,
+    },
 }
 
 /// A user name and password for a download whose server asked for one; the download is retried with them.
@@ -677,6 +681,95 @@ pub enum ManagerEvent {
     VideoTools {
         tools: VideoToolsDto,
     },
+    /// Files taken out of an archive: a job was started, made progress or ended.
+    Archive {
+        job: ArchiveJobDto,
+    },
+    /// A finished archive job was taken off the list.
+    ArchiveRemoved {
+        id: u64,
+    },
+}
+
+/// "Look inside" a ZIP archive: its link.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PeekArchive {
+    pub url: String,
+}
+
+/// The files of a ZIP archive, read from its end.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArchiveListingDto {
+    /// Names this list in [`ExtractFromArchive`].
+    pub token: u64,
+    /// The archive's file name.
+    pub archive: String,
+    pub total_size: u64,
+    /// Every file (not the folders), in the archive's order.
+    pub files: Vec<ArchiveEntryDto>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArchiveEntryDto {
+    /// Its number in the archive (what [`ExtractFromArchive`] names).
+    pub index: u32,
+    /// Its name in the archive, folders separated by `/`.
+    pub name: String,
+    /// Its size once unpacked.
+    pub size: u64,
+    /// The bytes fetched for it.
+    pub compressed: u64,
+    pub kind: downloader_core::FileKind,
+    /// Why it cannot be taken out alone: `encrypted`, `method` (a compression the app does not unpack), `name` (a name
+    /// that would leave its folder). `None`: it can.
+    pub why_not: Option<String>,
+}
+
+/// Download only these files of a listed archive.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ExtractFromArchive {
+    pub token: u64,
+    pub entries: Vec<u32>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ArchiveStatus {
+    Running,
+    Completed,
+    Failed,
+    Cancelled,
+}
+
+/// Files being taken out of an archive.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArchiveJobDto {
+    pub id: u64,
+    pub archive: String,
+    pub host: String,
+    pub status: ArchiveStatus,
+    pub files_total: u32,
+    pub files_done: u32,
+    /// Archive bytes fetched so far, of `bytes_total`.
+    pub bytes_done: u64,
+    pub bytes_total: u64,
+    /// The files' size once unpacked.
+    pub size_total: u64,
+    /// The file being fetched.
+    pub current: Option<String>,
+    /// The folder they are saved in.
+    pub folder: String,
+    /// The saved files, relative to `folder`.
+    pub files: Vec<String>,
+    /// What went wrong, in English (the details).
+    pub error: Option<String>,
+    /// `damaged` (a file did not match the archive: not kept), `network`, `write` (the disk or the folder).
+    pub error_code: Option<String>,
 }
 
 /// Where updates come from and what they are checked against (Phase 19, `manager/update.rs`). Every value is

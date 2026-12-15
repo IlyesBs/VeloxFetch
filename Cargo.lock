@@ -5447,6 +5447,7 @@ dependencies = [
  "downloader-core",
  "ed25519-dalek",
  "failpoint",
+ "flate2",
  "http-client",
  "lzma-rust2",
  "persistence",

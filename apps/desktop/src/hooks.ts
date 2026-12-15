@@ -64,6 +64,11 @@ export async function bootstrap(): Promise<() => void> {
         (update) => store.dispatch({ type: "update", update }),
         () => {},
       );
+      // Files taken out of archives: the list degrades on its own too.
+      api.listArchiveJobs().then(
+        (jobs) => store.dispatch({ type: "archives", jobs }),
+        () => {},
+      );
       // The required dependencies (an update offered): the notice degrades on its own too.
       api.getVideoTools().then(
         (tools) => store.dispatch({ type: "videoTools", tools }),
