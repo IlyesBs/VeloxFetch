@@ -40,15 +40,16 @@ const lockedCrates = () => [...lock().matchAll(/^name = "([^"]+)"$/gm)].map((m) 
 // ---------------------------------------------------------------------------------------------
 // 12.2 Localhost security: there is no local network service to attack
 
-test("no shipped code opens a TCP or UDP listening socket, except the Linux / macOS preview address built to 12.2 and sharing at home", () => {
+test("no shipped code opens a TCP or UDP listening socket, except the Linux / macOS preview address built to 12.2, sharing at home and the phone's page", () => {
   const bad = [];
   const PREVIEW = path.join("apps", "desktop", "src-tauri", "src", "preview_server.rs");
   const LANES = path.join("crates", "http-client", "src", "lanes.rs");
   const HOME = path.join("crates", "download-manager", "src", "manager", "home.rs");
+  const PHONE = path.join("crates", "download-manager", "src", "manager", "phone.rs");
   for (const f of shippedRust()) {
     const text = withoutTestModules(fs.readFileSync(f, "utf8"));
     const rel = path.relative(ROOT, f);
-    if (/\b(TcpListener|UdpSocket)\b|Type::(DGRAM|STREAM|RAW)/.test(text) && rel !== PREVIEW && rel !== LANES && rel !== HOME) bad.push(rel);
+    if (/\b(TcpListener|UdpSocket)\b|Type::(DGRAM|STREAM|RAW)/.test(text) && rel !== PREVIEW && rel !== LANES && rel !== HOME && rel !== PHONE) bad.push(rel);
   }
   // Several networks at once asks the system which route it would use to a server (so a VPN is never gone around):
   // one datagram socket, never bound by hand, never sent on, read or listening, closed at once. Nothing else.
@@ -124,6 +125,49 @@ test("sharing at home listens only when the user turns it on, and answers only a
   const engine = withoutTestModules(read("crates", "downloader-core", "src", "engine.rs"));
   assert.match(engine, /let samples = self\.compare_with_internet\(url, info, part, total, extras, cancel\)\.await\?;/);
   assert.match(engine, /fastrand::u64\(0\.\.=total - len\)/);
+});
+
+// "Send links from your phone" (Settings > Network): a page on the home network by its nature (the phone opens it), so it
+// is built to be one there and nothing more.
+test("the phone's page listens only when the user turns it on, and takes a link only with its secret, from itself, on the home network", () => {
+  const phone = withoutTestModules(read("crates", "download-manager", "src", "manager", "phone.rs"));
+  // One listener: its port (or a free one), opened only by `restart_phone`, past the user's switch and a secret.
+  assert.ok(!/UdpSocket/.test(phone), "no datagrams");
+  assert.equal((phone.match(/TcpListener::bind\(/g) ?? []).length, 2, "the usual port, else a free one");
+  const restart = phone.slice(phone.indexOf("pub(super) async fn restart_phone"), phone.indexOf("pub(super) fn stop_phone"));
+  assert.match(restart, /p\.on\.then\(\|\| p\.key\.clone\(\)\)/, "only when it is on, with a secret");
+  assert.ok(restart.indexOf("let Some(key) = key else { return };") < restart.indexOf("TcpListener::bind"), "nothing opened otherwise");
+  assert.match(phone, /on: key\.is_some\(\) && get\(ON_KEY\)\.as_deref\(\) == Some\("true"\)/, "off unless saved on");
+  // The secret: random from the system, compared in constant time, sealed on disk; a new one replaces it.
+  assert.match(phone, /const KEY_BYTES: usize = (1[6-9]|[2-9]\d);/, "at least 128 bits");
+  assert.match(phone, /hex\(&random::<KEY_BYTES>\(\)\)/);
+  assert.match(phone, /same\(&req\.path, &page\)/);
+  assert.match(phone, /s\.seal\(k\.as_bytes\(\), SECRET_CONTEXT\)/);
+  // Only the home network, only this computer by its address (DNS rebinding), small requests, few at once, and a
+  // page that closes after many wrong addresses.
+  const serve = phone.slice(phone.indexOf("async fn serve("), phone.indexOf("pub(super) struct PageRequest"));
+  assert.match(serve, /if !is_home_address\(from\.ip\(\)\) \{\s*continue;/);
+  assert.match(serve, /MAX_CONNECTIONS/);
+  const one = phone.slice(phone.indexOf("async fn serve_one("), phone.indexOf("pub(super) const CSP"));
+  assert.match(one, /if !host_is_address\(&req\.host\) \{/);
+  assert.match(phone, /const HEAD_LIMIT: usize = /);
+  assert.match(phone, /const BODY_LIMIT: usize = /);
+  assert.match(phone, /"transfer-encoding" => return None/, "only bodies of a known length");
+  assert.match(one, /MAX_WRONG_PER_MINUTE/);
+  assert.match(one, /429 Too Many Requests/);
+  // GET shows the page, POST takes links: from this page only (its Origin), a form, within the limits.
+  assert.match(phone, /"GET" => false,\s*"POST" => true,\s*_ => return None,/);
+  assert.match(one, /req\.origin\.as_deref\(\)\.is_none_or\(\|o\| o == format!\("http:\/\/\{\}", req\.host\)\)/);
+  assert.match(phone, /MAX_LINKS_PER_SEND/);
+  assert.match(phone, /MAX_LINKS_PER_MINUTE/);
+  // The page runs and loads nothing, and everything shown in it is escaped.
+  assert.match(phone, /pub\(super\) const CSP: &str =\s*"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"/);
+  assert.match(one, /Referrer-Policy: no-referrer/, "the secret never leaves in a Referer");
+  assert.ok(!/<script/i.test(phone), "no script in the page");
+  // A link waits for the user unless they chose otherwise; the phone never names a file, a folder or a header.
+  assert.match(phone, /ask: get\(ASK_KEY\)\.as_deref\(\) != Some\("false"\)/, "asking is the default");
+  assert.match(phone, /NewDownload \{ url: link\.to_string\(\), \.\.Default::default\(\) \}/);
+  assert.match(phone, /BrowserContext::default\(\)/);
 });
 
 test("the browser link is a named pipe / unix socket, never a TCP port", () => {

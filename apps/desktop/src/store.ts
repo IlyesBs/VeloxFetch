@@ -229,6 +229,8 @@ export function reduce(state: State, ev: ManagerEvent): State {
       return state.archives.some((j) => j.id === ev.id) ? { ...state, archives: state.archives.filter((j) => j.id !== ev.id) } : state;
     case "archives":
       return { ...state, archives: ev.jobs };
+    case "phoneLinks":
+      return state; // told in a toast (hooks.ts); the downloads come with their own events
     case "mediaRemoved":
       return state.media.some((j) => j.id === ev.id) ? { ...state, media: state.media.filter((j) => j.id !== ev.id) } : state;
     case "pendingRemoved":

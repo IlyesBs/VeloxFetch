@@ -180,6 +180,18 @@ describe("store", () => {
     expect(store.getState().pending.map((x) => x.token)).toEqual([7]);
   });
 
+  it("keeps a link from the phone with the others that wait, and the phone's notice changes nothing", () => {
+    const fromPhone: PendingDownload = {
+      token: 3, url: "https://x.test/b.iso", host: "x.test", filename: "b.iso", size: null, contentType: null, resumable: null,
+      saveDir: "/dl", fileKind: "other", probing: true, incognito: false, createdAtMs: 0, fromApp: false, fromPhone: true, media: null, analysis: null,
+    };
+    let s = reduce(initialState(), { type: "pending", pending: fromPhone });
+    expect(s.pending[0]?.fromPhone).toBe(true);
+    expect(reduce(s, { type: "phoneLinks", waiting: 1, started: 2 })).toBe(s);
+    s = reduce(s, { type: "pendingRemoved", token: 3 });
+    expect(s.pending).toEqual([]);
+  });
+
   it("keeps stream jobs in their own list, separate from downloads", () => {
     const job = (id: number, over: Partial<MediaJob> = {}): MediaJob => ({
       id,

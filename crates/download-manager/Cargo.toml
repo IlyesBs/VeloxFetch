@@ -35,6 +35,8 @@ flate2 = "1"
 # Download once for the whole house (manager/home.rs): the messages between the computers of a home are signed.
 hmac = "0.12"
 getrandom = "0.2"
+# Send a link from your phone (manager/phone.rs): the page's address as a QR code to scan (no image library).
+qrcode = { version = "0.14", default-features = false }
 # The installer's own compressed copies of the video tools (xz with the x86 / ARM64 filters): unpacked offline.
 # Pure, safe Rust (no `optimization`: no unsafe code), decoder only (no C library to build on any system).
 lzma-rust2 = { version = "0.24", default-features = false, features = ["std", "xz"] }
