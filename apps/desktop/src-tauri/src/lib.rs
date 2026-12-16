@@ -29,10 +29,10 @@ use download_manager::{
     ApiError, ArchiveJobDto, ArchiveListingDto, BatchPreview, BatchRequest, BatchResult, ConfirmPending, DiagnosticsDto, DownloadDetailDto,
     DownloadDto, DownloadManager, ExtractFromArchive, FileKind, FileTarget, HistoryDto, HomeComputerDto, HomeShareDto, LeaveToBrowser,
     ListFilter, LogsDto, ManagerConfig, MediaAnalysisDto, MediaJobDto, MediaRequest, MetricsDto, MultiNetworkDto, NetworkDto, NewDownload,
-    PauseQueue, PeekArchive, PendingDto, PendingFolderQuery, PickedFolder, PlaceDownload, PlaylistRequest, PreviewDto, QueueAction,
-    QueueStateDto, QueuesDto, SaveQueue, Schedule, SetCredentials, SetFinishBy, SetFolderNames, SetGameMode, SetHomeShare, SetMultiNetwork,
-    SetNetwork, SetPowerAction, SetQueueConfig, SetSmartThrottle, SetSpeedLimit, SmartThrottleDto, SpeedLimitsDto, StorageDto,
-    VideoToolsDto,
+    PauseQueue, PeekArchive, PendingDto, PendingFolderQuery, PhoneLinkDto, PickedFolder, PlaceDownload, PlaylistRequest, PreviewDto,
+    QueueAction, QueueStateDto, QueuesDto, SaveQueue, Schedule, SetCredentials, SetFinishBy, SetFolderNames, SetGameMode, SetHomeShare,
+    SetMultiNetwork, SetNetwork, SetPhoneLink, SetPowerAction, SetQueueConfig, SetSmartThrottle, SetSpeedLimit, SmartThrottleDto,
+    SpeedLimitsDto, StorageDto, VideoToolsDto,
 };
 use std::sync::Arc;
 use tauri::{Emitter, EventTarget, Manager, RunEvent, State, WebviewWindow};
@@ -170,6 +170,9 @@ command!(new_home_code, NewHomeCode, () -> HomeShareDto, |m| m.new_home_code());
 command!(join_home, JoinHome, (code: String) -> HomeShareDto, |m| async move { m.join_home(&code).await });
 command!(leave_home, LeaveHome, () -> HomeShareDto, |m| m.leave_home());
 command!(find_home_computers, FindHomeComputers, () -> Vec<HomeComputerDto>, |m| m.find_home_computers());
+command!(get_phone_link, GetPhoneLink, () -> PhoneLinkDto, |m| async { Ok::<_, download_manager::ManagerError>(m.phone_link()) });
+command!(set_phone_link, SetPhoneLink, (request: SetPhoneLink) -> PhoneLinkDto, |m| m.set_phone_link(request));
+command!(new_phone_link, NewPhoneLink, () -> PhoneLinkDto, |m| m.new_phone_link());
 
 /// What the UI's own title bar may ask of the window it is drawn in. Never another window: the action is
 /// applied to the calling window, and only the main window may call it (`authz.rs`).
@@ -718,6 +721,14 @@ fn dev_overrides(cfg: &mut ManagerConfig) {
             v.split(',').filter_map(|p| p.trim().parse::<u16>().ok()).map(|p| std::net::SocketAddr::from(([127, 0, 0, 1], p))).collect(),
         );
     }
+    // Send links from your phone: the port its page is offered on first (0: any free port), and the addresses shown
+    // for it (`ip,ip,...`) instead of this computer's home-network addresses. Debug builds only.
+    if let Some(port) = dev_only("VELOX_PHONE_PORT").and_then(|v| v.parse::<u16>().ok()) {
+        cfg.phone_port = port;
+    }
+    if let Some(v) = dev_only("VELOX_PHONE_HOSTS") {
+        cfg.phone_hosts = Some(v.split(',').filter_map(|ip| ip.trim().parse().ok()).collect());
+    }
     // The publisher's checksum next to plain http links (the test servers are local, plain http). Debug builds only.
     if dev_only("VELOX_PUBLISHER_HTTP").is_some() {
         cfg.publisher_over_http = true;
@@ -1250,6 +1261,11 @@ pub fn run() {
                 loop {
                     match rx.recv().await {
                         Ok(ev) => {
+                            // Links from the phone that wait for the user: asked about in the download popup, like the
+                            // browser's.
+                            if matches!(ev, download_manager::ManagerEvent::PhoneLinks { waiting, .. } if waiting > 0) {
+                                ask_about_download(&handle);
+                            }
                             if matches!(ev, download_manager::ManagerEvent::PendingRemoved { .. }) {
                                 if let Some(state) = handle.try_state::<AppState>() {
                                     close_prompt_when_done(&handle, &state.manager);
@@ -1410,6 +1426,9 @@ pub fn run() {
             join_home,
             leave_home,
             find_home_computers,
+            get_phone_link,
+            set_phone_link,
+            new_phone_link,
             window_control,
             preview_batch,
             add_batch,

@@ -114,6 +114,9 @@ pub enum Command {
     JoinHome,
     LeaveHome,
     FindHomeComputers,
+    GetPhoneLink,
+    SetPhoneLink,
+    NewPhoneLink,
     WindowControl,
     GetQueues,
     SaveQueue,
@@ -131,7 +134,7 @@ pub enum Command {
 
 impl Command {
     #[cfg(test)]
-    pub const ALL: [Command; 111] = [
+    pub const ALL: [Command; 114] = [
         Command::CreateDownload,
         Command::StartDownload,
         Command::PauseDownload,
@@ -230,6 +233,9 @@ impl Command {
         Command::JoinHome,
         Command::LeaveHome,
         Command::FindHomeComputers,
+        Command::GetPhoneLink,
+        Command::SetPhoneLink,
+        Command::NewPhoneLink,
         Command::WindowControl,
         Command::GetQueues,
         Command::SaveQueue,
@@ -346,6 +352,9 @@ impl Command {
             Command::JoinHome => "join_home",
             Command::LeaveHome => "leave_home",
             Command::FindHomeComputers => "find_home_computers",
+            Command::GetPhoneLink => "get_phone_link",
+            Command::SetPhoneLink => "set_phone_link",
+            Command::NewPhoneLink => "new_phone_link",
             Command::WindowControl => "window_control",
             Command::GetQueues => "get_queues",
             Command::SaveQueue => "save_queue",
@@ -543,6 +552,9 @@ mod tests {
             Command::JoinHome,
             Command::LeaveHome,
             Command::FindHomeComputers,
+            Command::GetPhoneLink,
+            Command::SetPhoneLink,
+            Command::NewPhoneLink,
             Command::WindowControl,
             Command::GetUpdateStatus,
             Command::CheckForUpdates,

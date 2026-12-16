@@ -64,11 +64,18 @@ impl DownloadManager {
     /// Park a browser download until the user decides. Validates everything a real download would
     /// (URL, file name, headers), then looks at the server in the background for size and type.
     pub async fn add_pending(&self, req: NewDownload, ctx: BrowserContext) -> Result<PendingDto, ManagerError> {
-        self.add_pending_from(req, ctx, false).await
+        self.add_pending_from(req, ctx, false, false).await
     }
 
-    /// `add_pending`; `from_app`: put in front of the user from inside the app, not by the browser.
-    pub(crate) async fn add_pending_from(&self, req: NewDownload, ctx: BrowserContext, from_app: bool) -> Result<PendingDto, ManagerError> {
+    /// `add_pending`; `from_app`: put in front of the user from inside the app, not by the browser; `from_phone`: sent
+    /// from the user's phone (`phone.rs`).
+    pub(crate) async fn add_pending_from(
+        &self,
+        req: NewDownload,
+        ctx: BrowserContext,
+        from_app: bool,
+        from_phone: bool,
+    ) -> Result<PendingDto, ManagerError> {
         let url = validate::url(&req.url)?;
         let url = crate::links::direct(&url).unwrap_or(url);
         let headers = validate::browser_headers(&ctx)?;
@@ -106,6 +113,7 @@ impl DownloadManager {
                 incognito: ctx.incognito,
                 created_at_ms: now_ms,
                 from_app,
+                from_phone,
                 media: None,
                 analysis: None,
             };
@@ -149,6 +157,17 @@ impl DownloadManager {
     /// pick a quality in the video dialog; nothing is fetched until then. Refused at once for services
     /// that protect every video with DRM.
     pub async fn add_pending_media(&self, url: &str, ctx: BrowserContext, page: bool) -> Result<PendingDto, ManagerError> {
+        self.add_pending_media_from(url, ctx, page, false).await
+    }
+
+    /// `add_pending_media`; `from_phone`: sent from the user's phone (`phone.rs`).
+    pub(super) async fn add_pending_media_from(
+        &self,
+        url: &str,
+        ctx: BrowserContext,
+        page: bool,
+        from_phone: bool,
+    ) -> Result<PendingDto, ManagerError> {
         let url = validate::url_without_credentials(url)?;
         let headers = validate::browser_headers(&ctx)?;
         if let Some(name) = media_engine::protected_service(&url) {
@@ -181,6 +200,7 @@ impl DownloadManager {
                 incognito: ctx.incognito,
                 created_at_ms: now_ms,
                 from_app: false,
+                from_phone,
                 media: Some(kind),
                 analysis: None,
             };
@@ -238,7 +258,10 @@ impl DownloadManager {
             new.username = username;
             new.password = password;
         }
-        self.create_inner(new, entry.headers).await
+        let token = req.token;
+        let d = self.create_inner(new, entry.headers).await?;
+        self.phone_followed(token, Some(super::phone::Became::Download(d.id)));
+        Ok(d)
     }
 
     /// The type the server announced for a waiting download (once it has been asked).
@@ -263,7 +286,9 @@ impl DownloadManager {
 
     /// The user said no: forget it.
     pub fn dismiss_pending(&self, token: u64) -> Result<(), ManagerError> {
-        self.take_pending(token).map(|_| ())
+        self.take_pending(token)?;
+        self.phone_followed(token, None);
+        Ok(())
     }
 
     pub(super) fn take_pending(&self, token: u64) -> Result<PendingEntry, ManagerError> {

@@ -72,13 +72,13 @@ const ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
 type HmacSha256 = Hmac<Sha256>;
 
-fn random<const N: usize>() -> [u8; N] {
+pub(super) fn random<const N: usize>() -> [u8; N] {
     let mut b = [0u8; N];
     getrandom::getrandom(&mut b).expect("the system's random numbers");
     b
 }
 
-fn hex(b: &[u8]) -> String {
+pub(super) fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
@@ -139,7 +139,7 @@ fn sign(key: &[u8; 32], parts: &[&str]) -> String {
     hex(&m.finalize().into_bytes())
 }
 
-fn same(a: &str, b: &str) -> bool {
+pub(super) fn same(a: &str, b: &str) -> bool {
     a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
@@ -556,6 +556,11 @@ impl DownloadManager {
     }
 
     /// A download that came from another computer at home: its size is internet not used.
+    /// The name the other computers (and the phone's page) see.
+    pub(super) fn home_computer_name(&self) -> String {
+        self.inner.home.lock().unwrap().name.clone()
+    }
+
     pub(super) async fn note_home_copy(&self, size: u64) {
         let saved = {
             let mut h = self.inner.home.lock().unwrap();

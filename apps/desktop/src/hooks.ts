@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api, normalizeError, onManagerEvent } from "./api";
+import { t } from "./i18n";
 import { createStore, type State } from "./store";
 import type { Download, DownloadDetail } from "./types";
 
@@ -41,6 +42,8 @@ export function useLiveIo() {
 export async function bootstrap(): Promise<() => void> {
   const unlisten = await onManagerEvent((ev) => {
     if (ev.type === "tick") lastTick = Date.now();
+    // Links from the phone that started at once: said here (the ones that wait are asked about in the popup).
+    if (ev.type === "phoneLinks" && ev.started > 0) store.toast("info", t("phone.started", { n: ev.started }));
     store.dispatch(ev);
   });
   const reload = async () => {

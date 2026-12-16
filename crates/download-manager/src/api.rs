@@ -144,6 +144,43 @@ pub struct HomeShareDto {
     pub code_kept: bool,
 }
 
+/// Settings > Network > Send links from your phone.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PhoneLinkDto {
+    /// The page is turned on.
+    pub on: bool,
+    /// A link from the phone waits for the user on this computer (default); otherwise it starts at once.
+    pub ask: bool,
+    /// The page is open now.
+    pub listening: bool,
+    pub port: Option<u16>,
+    /// It is on, but nothing could listen on the home network.
+    pub port_busy: bool,
+    /// The usual port is used by another program: the page moved to another one (scan the code again).
+    pub port_moved: bool,
+    /// The page's address on each home network this computer is on, the likeliest first.
+    pub addresses: Vec<PhoneAddressDto>,
+    /// The secret survives a restart (sealed with the credential store); otherwise a new code is scanned.
+    pub key_kept: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PhoneAddressDto {
+    pub url: String,
+    /// The address as a QR code, row by row (`1` dark, `0` light).
+    pub qr: Vec<String>,
+}
+
+/// A change to Settings > Network > Send links from your phone (fields left out stay as they are).
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SetPhoneLink {
+    pub on: Option<bool>,
+    pub ask: Option<bool>,
+}
+
 /// A change to Settings > Home network (fields left out stay as they are).
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -730,6 +767,11 @@ pub enum ManagerEvent {
     ArchiveRemoved {
         id: u64,
     },
+    /// Links came from the user's phone: `waiting` wait for the user (the download popup asks), `started` started.
+    PhoneLinks {
+        waiting: u32,
+        started: u32,
+    },
 }
 
 /// "Look inside" a ZIP archive: its link.
@@ -1244,6 +1286,8 @@ pub struct PendingDto {
     /// Put in front of the user from inside the app (the clipboard's "Download…"), not handed over by the browser:
     /// the main window asks about it; the browser's ones are asked about in the download popup.
     pub from_app: bool,
+    /// Sent from the user's phone (Settings > Network > Send links from your phone): the dialog says so.
+    pub from_phone: bool,
     /// Set for a video from the browser's "Download video" bar: the UI opens the video dialog
     /// (quality choice) instead of the file confirmation.
     pub media: Option<PendingMedia>,
@@ -1755,6 +1799,10 @@ pub struct ManagerConfig {
     pub home_port: u16,
     /// Tests only: questions go to these addresses instead of the home network's broadcast.
     pub home_peers: Option<Vec<std::net::SocketAddr>>,
+    /// The port the phone's page is offered on first (Settings > Network; 0: any free port, for tests).
+    pub phone_port: u16,
+    /// Tests only: the addresses shown for the phone's page instead of this computer's home-network addresses.
+    pub phone_hosts: Option<Vec<std::net::IpAddr>>,
 }
 
 impl ManagerConfig {
@@ -1789,6 +1837,8 @@ impl ManagerConfig {
             publisher_over_http: false,
             home_port: crate::manager::HOME_PORT,
             home_peers: None,
+            phone_port: crate::manager::PHONE_PORT,
+            phone_hosts: None,
         }
     }
 }

@@ -483,6 +483,33 @@ export interface SetHomeShare {
   computer?: string;
 }
 
+/** Settings > Network > Send links from your phone. */
+export interface PhoneLink {
+  on: boolean;
+  /** A link from the phone waits for the user on this computer (default); otherwise it starts at once. */
+  ask: boolean;
+  listening: boolean;
+  port: number | null;
+  portBusy: boolean;
+  /** The usual port was taken: the page moved (scan the code again). */
+  portMoved: boolean;
+  /** The page's address on each home network, the likeliest first. */
+  addresses: PhoneAddress[];
+  /** The secret survives a restart. */
+  keyKept: boolean;
+}
+
+export interface PhoneAddress {
+  url: string;
+  /** Rows of the QR code: "1" dark, "0" light. */
+  qr: string[];
+}
+
+export interface SetPhoneLink {
+  on?: boolean;
+  ask?: boolean;
+}
+
 export interface HomeComputer {
   name: string;
   sharing: boolean;
@@ -611,6 +638,8 @@ export interface PendingDownload {
   token: number;
   /** Put in front of the user from inside the app (asked about in the main window), not by the browser (the popup). */
   fromApp: boolean;
+  /** Sent from the user's phone (Settings > Network > Send links from your phone). */
+  fromPhone?: boolean;
   url: string;
   host: string;
   filename: string;
@@ -788,6 +817,8 @@ export type ManagerEvent =
   | { type: "videoTools"; tools: VideoTools }
   | { type: "archive"; job: ArchiveJob }
   | { type: "archiveRemoved"; id: number }
+  /** Links came from the user's phone: some wait for the user, some started. */
+  | { type: "phoneLinks"; waiting: number; started: number }
   /** The UI's own: the list of archive jobs, loaded at start. */
   | { type: "archives"; jobs: ArchiveJob[] };
 

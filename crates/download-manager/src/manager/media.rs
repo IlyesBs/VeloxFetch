@@ -481,6 +481,7 @@ impl DownloadManager {
         // The browser's request is answered: it leaves the waiting list.
         if let Some(token) = req.pending {
             let _ = self.take_pending(token);
+            self.phone_followed(token, Some(super::phone::Became::Video(dto.id)));
         }
         self.start_queued();
         Ok(self.with_job(dto.id, |j| j.dto.clone()).unwrap_or(dto))
@@ -708,6 +709,9 @@ impl DownloadManager {
         }
         if let Some(token) = req.pending {
             let _ = self.take_pending(token);
+            if let Some(first) = jobs.first() {
+                self.phone_followed(token, Some(super::phone::Became::Video(first.id)));
+            }
         }
         tracing::info!(videos = jobs.len(), "playlist videos added");
         self.start_queued();

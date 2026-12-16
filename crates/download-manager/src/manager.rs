@@ -29,6 +29,8 @@ mod finish_by;
 mod home;
 pub use home::HOME_PORT;
 mod leave;
+mod phone;
+pub use phone::PHONE_PORT;
 mod pending;
 mod preview;
 mod profiles;
@@ -173,6 +175,8 @@ struct Inner {
     archives: Mutex<archive::ArchiveState>,
     /// Download once for the whole house (`home.rs`).
     home: Mutex<home::HomeState>,
+    /// Send a link from your phone (`phone.rs`).
+    phone: Mutex<phone::PhoneState>,
     /// Serialises gate changes (pause/resume queue, schedule boundaries).
     queue_lock: tokio::sync::Mutex<()>,
     /// Serialises Smart throttle's pause policy holding / letting go of the queue.
@@ -301,6 +305,7 @@ impl DownloadManager {
         let multinet = multinet::MultiNet::load(&store);
         let deadlines = Self::load_deadlines(&store);
         let home = home::HomeState::load(&store, settings_sealer.as_deref());
+        let phone = phone::PhoneState::load(&store, settings_sealer.as_deref());
         let inner = Arc::new(Inner {
             cfg,
             store,
@@ -338,6 +343,7 @@ impl DownloadManager {
             deadlines: Mutex::new(deadlines),
             archives: Mutex::new(Default::default()),
             home: Mutex::new(home),
+            phone: Mutex::new(phone),
             queue_lock: tokio::sync::Mutex::new(()),
             game_hold_lock: tokio::sync::Mutex::new(()),
             diag_lock: tokio::sync::Mutex::new(()),
@@ -372,6 +378,8 @@ impl DownloadManager {
         mgr.spawn_tool_update_checks();
         // Sharing with the other computers at home, when the user turned it on.
         mgr.restart_home().await;
+        // The page for links from the phone, when the user turned it on.
+        mgr.restart_phone().await;
         Ok(mgr)
     }
 
@@ -884,6 +892,7 @@ impl DownloadManager {
         self.inner.awake.lock().unwrap().take(); // the computer may sleep again
         self.cancel_archive_jobs();
         self.stop_home();
+        self.stop_phone();
         let running: Vec<_> = {
             let active = self.inner.active.lock().unwrap();
             active.values().map(|a| (a.control.clone(), a.done.clone())).collect()

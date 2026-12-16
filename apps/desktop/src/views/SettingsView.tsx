@@ -10,6 +10,7 @@ import { DesktopSettings } from "../components/DesktopSettings";
 import { DiagnosticsSettings } from "../components/DiagnosticsSettings";
 import { MultiNetworkSettings } from "../components/MultiNetworkSettings";
 import { HomeShareSettings } from "../components/HomeShareSettings";
+import { PhoneLinkSettings } from "../components/PhoneLinkSettings";
 import { NetworkSettings } from "../components/NetworkSettings";
 import { PowerSettings } from "../components/PowerSettings";
 import { ProfilesSettings } from "../components/ProfilesSettings";
@@ -280,6 +281,7 @@ export function SettingsView() {
           <NetworkSettings />
           <MultiNetworkSettings />
           <HomeShareSettings />
+          <PhoneLinkSettings />
         </Group>
 
         <Group id="set-schedule">

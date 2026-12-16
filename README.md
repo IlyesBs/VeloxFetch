@@ -125,6 +125,13 @@ home-network speed. Pieces of the copy are compared with the internet's file bef
 never gets in. It's off until you turn it on, only computers with your code are answered, and only on your home
 network.
 
+### Send links from your phone
+Found a download on your phone? Turn on **Settings > Network > Send links from your phone** and scan the QR code with
+the phone's camera. A small page opens on the phone: paste one link or several, tap Send, and they download on your
+computer. Each link waits for your OK on the computer, like one from the browser, unless you let them start right
+away. The page also shows what became of the last links you sent. It's off until you turn it on. Only phones on your
+home network that have the page's secret address can use it, and **Make a new address** cancels the old one.
+
 ### Smart download queue and scheduling
 Create several queues, each with a few plain rules (time windows, idle-only, not on mobile data, pause while the
 connection is busy, big files here…). Give each download High / Normal / Low priority, start it now, later or at a

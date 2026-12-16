@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-phone-link"
+description = "Enables the set_phone_link command without any pre-configured scope."
+commands.allow = ["set_phone_link"]
+
+[[permission]]
+identifier = "deny-set-phone-link"
+description = "Denies the set_phone_link command without any pre-configured scope."
+commands.deny = ["set_phone_link"]
