@@ -26,13 +26,13 @@ use download_manager::intelligence::{AnalysisDto, AnalyzeLink, CheckDuplicate, D
 use download_manager::profiles::{ProfileAction, ProfilesDto};
 use download_manager::relink::{NewLinkOutcome, UseNewLink};
 use download_manager::{
-    ApiError, ArchiveJobDto, ArchiveListingDto, BatchPreview, BatchRequest, BatchResult, ConfirmPending, DiagnosticsDto, DownloadDetailDto,
-    DownloadDto, DownloadManager, ExtractFromArchive, FileKind, FileTarget, HistoryDto, HomeComputerDto, HomeShareDto, LeaveToBrowser,
-    ListFilter, LogsDto, ManagerConfig, MediaAnalysisDto, MediaJobDto, MediaRequest, MetricsDto, MultiNetworkDto, NetworkDto, NewDownload,
-    PauseQueue, PeekArchive, PendingDto, PendingFolderQuery, PhoneLinkDto, PickedFolder, PlaceDownload, PlaylistRequest, PreviewDto,
-    QueueAction, QueueStateDto, QueuesDto, SaveQueue, Schedule, SetCredentials, SetFinishBy, SetFolderNames, SetGameMode, SetHomeShare,
-    SetMultiNetwork, SetNetwork, SetPhoneLink, SetPowerAction, SetQueueConfig, SetSmartThrottle, SetSpeedLimit, SmartThrottleDto,
-    SpeedLimitsDto, StorageDto, VideoToolsDto,
+    AddWatch, ApiError, ArchiveJobDto, ArchiveListingDto, BatchPreview, BatchRequest, BatchResult, ConfirmPending, DiagnosticsDto,
+    DownloadDetailDto, DownloadDto, DownloadManager, EditWatch, ExtractFromArchive, FileKind, FileTarget, HistoryDto, HomeComputerDto,
+    HomeShareDto, LeaveToBrowser, ListFilter, LogsDto, ManagerConfig, MediaAnalysisDto, MediaJobDto, MediaRequest, MetricsDto,
+    MultiNetworkDto, NetworkDto, NewDownload, PauseQueue, PeekArchive, PendingDto, PendingFolderQuery, PhoneLinkDto, PickedFolder,
+    PlaceDownload, PlaylistRequest, PreviewDto, QueueAction, QueueStateDto, QueuesDto, SaveQueue, Schedule, SetCredentials, SetFinishBy,
+    SetFolderNames, SetGameMode, SetHomeShare, SetMultiNetwork, SetNetwork, SetPhoneLink, SetPowerAction, SetQueueConfig, SetSmartThrottle,
+    SetSpeedLimit, SmartThrottleDto, SpeedLimitsDto, StorageDto, VideoToolsDto, WatchDto,
 };
 use std::sync::Arc;
 use tauri::{Emitter, EventTarget, Manager, RunEvent, State, WebviewWindow};
@@ -173,6 +173,11 @@ command!(find_home_computers, FindHomeComputers, () -> Vec<HomeComputerDto>, |m|
 command!(get_phone_link, GetPhoneLink, () -> PhoneLinkDto, |m| async { Ok::<_, download_manager::ManagerError>(m.phone_link()) });
 command!(set_phone_link, SetPhoneLink, (request: SetPhoneLink) -> PhoneLinkDto, |m| m.set_phone_link(request));
 command!(new_phone_link, NewPhoneLink, () -> PhoneLinkDto, |m| m.new_phone_link());
+command!(list_watches, ListWatches, () -> Vec<WatchDto>, |m| async { Ok::<_, download_manager::ManagerError>(m.list_watches()) });
+command!(add_watch, AddWatch, (request: AddWatch) -> WatchDto, |m| m.add_watch(request));
+command!(edit_watch, EditWatch, (request: EditWatch) -> WatchDto, |m| m.edit_watch(request));
+command!(remove_watch, RemoveWatch, (id: u64) -> (), |m| m.remove_watch(id));
+command!(check_watch, CheckWatch, (id: u64) -> WatchDto, |m| m.check_watch(id));
 
 /// What the UI's own title bar may ask of the window it is drawn in. Never another window: the action is
 /// applied to the calling window, and only the main window may call it (`authz.rs`).
@@ -1233,9 +1238,9 @@ pub fn run() {
                 loop {
                     match rx.recv().await {
                         Ok(ev) => {
-                            // Links from the phone that wait for the user: asked about in the download popup, like the
-                            // browser's.
-                            if matches!(ev, download_manager::ManagerEvent::PhoneLinks { waiting, .. } if waiting > 0) {
+                            // Links from the phone, and new versions of watched links, that wait for the user: asked about in
+                            // the download popup, like the browser's.
+                            if matches!(ev, download_manager::ManagerEvent::PhoneLinks { waiting, .. } | download_manager::ManagerEvent::WatchFound { waiting, .. } if waiting > 0) {
                                 ask_about_download(&handle);
                             }
                             if matches!(ev, download_manager::ManagerEvent::PendingRemoved { .. }) {
@@ -1401,6 +1406,11 @@ pub fn run() {
             get_phone_link,
             set_phone_link,
             new_phone_link,
+            list_watches,
+            add_watch,
+            edit_watch,
+            remove_watch,
+            check_watch,
             window_control,
             preview_batch,
             add_batch,

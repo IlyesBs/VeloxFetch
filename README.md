@@ -132,6 +132,14 @@ computer. Each link waits for your OK on the computer, like one from the browser
 away. The page also shows what became of the last links you sent. It's off until you turn it on. Only phones on your
 home network that have the page's secret address can use it, and **Make a new address** cancels the old one.
 
+### Watched links: get the new version when it changes
+Paste a link in **Watched links** (in the sidebar) and choose how often to check it, from every 15 minutes to once a
+week. A link to a file, such as a driver or a "latest version" link, is downloaded again when the server has a new
+version of it. A link to a release or download page gets each new download link that appears on it. Add a few words
+such as `x64 .exe` to get only the files you want. The links already there when you add it are never downloaded. By
+default each new version waits for your OK, like a link from the browser, unless you let it start right away. Nothing
+is watched until you add a link, and you can pause or stop each one.
+
 ### Smart download queue and scheduling
 Create several queues, each with a few plain rules (time windows, idle-only, not on mobile data, pause while the
 connection is busy, big files here…). Give each download High / Normal / Low priority, start it now, later or at a

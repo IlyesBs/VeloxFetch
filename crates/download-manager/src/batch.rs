@@ -329,6 +329,12 @@ const DOWNLOAD_EXTENSIONS: &[&str] = &[
     "flv", "m4v", "mp3", "flac", "wav", "m4a", "ogg", "opus", "aac", "torrent", "ttf", "otf", "m3u8", "mpd",
 ];
 
+/// The link's last part ends in a file extension from [`DOWNLOAD_EXTENSIONS`] (a file, not a web page).
+pub(crate) fn looks_like_file(url: &Url) -> bool {
+    let ext = url.path_segments().and_then(|mut s| s.next_back()).and_then(|f| f.rsplit_once('.')).map(|(_, e)| e.to_ascii_lowercase());
+    ext.is_some_and(|e| DOWNLOAD_EXTENSIONS.contains(&e.as_str()))
+}
+
 /// Download links in copied text, or none. Deliberately strict, because the clipboard often holds
 /// things that must never be looked at (passwords, prose): the text must consist *only* of http(s)
 /// links, one per line, each ending in a file extension from a fixed list; a link with a user name
@@ -353,8 +359,7 @@ pub fn detect_download_links(text: &str) -> Vec<String> {
         if !url.username().is_empty() || url.password().is_some() {
             return Vec::new();
         }
-        let ext = url.path_segments().and_then(|mut s| s.next_back()).and_then(|f| f.rsplit_once('.')).map(|(_, e)| e.to_ascii_lowercase());
-        if !ext.is_some_and(|e| DOWNLOAD_EXTENSIONS.contains(&e.as_str())) {
+        if !looks_like_file(&url) {
             return Vec::new(); // a web page, or a file type we do not recognise
         }
         if seen.insert(normalize(&url)) {
@@ -462,7 +467,7 @@ impl DownloadManager {
         if validate::url(&url).is_ok_and(|u| crate::is_stream_link(&u)) {
             return Err(ManagerError::invalid("this link is a video stream: use Stream download for it"));
         }
-        self.add_pending_from(NewDownload { url, ..Default::default() }, Default::default(), true, false).await
+        self.add_pending_from(NewDownload { url, ..Default::default() }, Default::default(), true, crate::manager::Via::Browser).await
     }
 }
 

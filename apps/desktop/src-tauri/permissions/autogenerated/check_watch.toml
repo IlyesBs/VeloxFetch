@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-check-watch"
+description = "Enables the check_watch command without any pre-configured scope."
+commands.allow = ["check_watch"]
+
+[[permission]]
+identifier = "deny-check-watch"
+description = "Denies the check_watch command without any pre-configured scope."
+commands.deny = ["check_watch"]

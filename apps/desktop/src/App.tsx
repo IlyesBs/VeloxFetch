@@ -31,6 +31,7 @@ import { OPEN_MEDIA } from "./components/MediaJobs";
 import { DownloadsView, FOCUS_SEARCH, type Filter } from "./views/DownloadsView";
 import { HelpView } from "./views/HelpView";
 import { HistoryView } from "./views/HistoryView";
+import { WatchedView } from "./views/WatchedView";
 import { QueueView } from "./views/QueueView";
 import { SettingsView } from "./views/SettingsView";
 
@@ -290,6 +291,7 @@ export default function App() {
               {route.name === "completed" && <CompletedView onOpen={open} />}
               {route.name === "queue" && <QueueView onOpen={open} />}
               {route.name === "history" && <HistoryView />}
+              {route.name === "watched" && <WatchedView />}
               {route.name === "settings" && <SettingsView />}
               {route.name === "help" && <HelpView onSetting={toSetting} />}
               {route.name === "detail" && <DetailView key={route.id} id={route.id} onBack={home} />}

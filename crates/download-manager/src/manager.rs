@@ -45,9 +45,12 @@ mod tool_updates;
 mod tools;
 mod update;
 mod usage;
+mod watched;
+pub use watched::MAX_WATCHES;
 
 pub use media::is_stream_link;
 use pending::PendingList;
+pub(crate) use pending::Via;
 pub use preview::{media_type as preview_media_type, PreviewHead, PreviewResponse};
 use queue::QueueState;
 pub use queues::MAIN_QUEUE;
@@ -177,6 +180,8 @@ struct Inner {
     home: Mutex<home::HomeState>,
     /// Send a link from your phone (`phone.rs`).
     phone: Mutex<phone::PhoneState>,
+    /// Watched links (`watched.rs`).
+    watched: Mutex<watched::WatchState>,
     /// Serialises gate changes (pause/resume queue, schedule boundaries).
     queue_lock: tokio::sync::Mutex<()>,
     /// Serialises Smart throttle's pause policy holding / letting go of the queue.
@@ -306,6 +311,7 @@ impl DownloadManager {
         let deadlines = Self::load_deadlines(&store);
         let home = home::HomeState::load(&store, settings_sealer.as_deref());
         let phone = phone::PhoneState::load(&store, settings_sealer.as_deref());
+        let watched = watched::WatchState::load(&store);
         let inner = Arc::new(Inner {
             cfg,
             store,
@@ -344,6 +350,7 @@ impl DownloadManager {
             archives: Mutex::new(Default::default()),
             home: Mutex::new(home),
             phone: Mutex::new(phone),
+            watched: Mutex::new(watched),
             queue_lock: tokio::sync::Mutex::new(()),
             game_hold_lock: tokio::sync::Mutex::new(()),
             diag_lock: tokio::sync::Mutex::new(()),
@@ -379,6 +386,8 @@ impl DownloadManager {
         mgr.restart_home().await;
         // The page for links from the phone, when the user turned it on.
         mgr.restart_phone().await;
+        // The links the user watches, checked when they are due.
+        mgr.spawn_watch_checks();
         Ok(mgr)
     }
 

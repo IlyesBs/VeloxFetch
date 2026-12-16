@@ -23,6 +23,16 @@ pub(super) struct PendingEntry {
     analysis: Option<tokio::task::AbortHandle>,
 }
 
+/// Where a waiting download came from, when not from the browser (the dialog says so).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Via {
+    Browser,
+    /// Sent from the user's phone (`phone.rs`).
+    Phone,
+    /// A new version of a watched link (`watched.rs`).
+    Watch,
+}
+
 #[derive(Default)]
 pub(super) struct PendingList {
     next: u64,
@@ -64,17 +74,17 @@ impl DownloadManager {
     /// Park a browser download until the user decides. Validates everything a real download would
     /// (URL, file name, headers), then looks at the server in the background for size and type.
     pub async fn add_pending(&self, req: NewDownload, ctx: BrowserContext) -> Result<PendingDto, ManagerError> {
-        self.add_pending_from(req, ctx, false, false).await
+        self.add_pending_from(req, ctx, false, Via::Browser).await
     }
 
-    /// `add_pending`; `from_app`: put in front of the user from inside the app, not by the browser; `from_phone`: sent
-    /// from the user's phone (`phone.rs`).
+    /// `add_pending`; `from_app`: put in front of the user from inside the app, not by the browser; `via`: where it came
+    /// from when not from the browser (the user's phone, a watched link).
     pub(crate) async fn add_pending_from(
         &self,
         req: NewDownload,
         ctx: BrowserContext,
         from_app: bool,
-        from_phone: bool,
+        via: Via,
     ) -> Result<PendingDto, ManagerError> {
         let url = validate::url(&req.url)?;
         let url = crate::links::direct(&url).unwrap_or(url);
@@ -113,7 +123,8 @@ impl DownloadManager {
                 incognito: ctx.incognito,
                 created_at_ms: now_ms,
                 from_app,
-                from_phone,
+                from_phone: via == Via::Phone,
+                from_watch: via == Via::Watch,
                 media: None,
                 analysis: None,
             };
@@ -201,6 +212,7 @@ impl DownloadManager {
                 created_at_ms: now_ms,
                 from_app: false,
                 from_phone,
+                from_watch: false,
                 media: Some(kind),
                 analysis: None,
             };

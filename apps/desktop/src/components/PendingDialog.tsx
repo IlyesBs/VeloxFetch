@@ -270,6 +270,12 @@ function Card({ p, waiting }: { p: PendingDownload; waiting: number }) {
           {t("pend.fromPhone")}
         </p>
       )}
+      {p.fromWatch && (
+        <p className="mt-2 flex items-center gap-1.5 text-xs text-dim" data-testid="pending-from-watch">
+          <Icon name="eye" size={13} />
+          {t("pend.fromWatch")}
+        </p>
+      )}
       {p.incognito && <p className="mt-2 text-xs text-dim">{t("pend.private")}</p>}
 
       <div className="dialog-actions mt-4 flex items-center justify-end gap-2">

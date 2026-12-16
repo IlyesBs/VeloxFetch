@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createStore, initialState, reduce, SPEED_HISTORY_LEN } from "./store";
-import type { Download, MediaJob, Metrics, PendingDownload, Tick } from "./types";
+import type { Download, MediaJob, Metrics, PendingDownload, Tick, Watch } from "./types";
 
 const dl = (id: number, over: Partial<Download> = {}): Download => ({
   id,
@@ -190,6 +190,25 @@ describe("store", () => {
     expect(reduce(s, { type: "phoneLinks", waiting: 1, started: 2 })).toBe(s);
     s = reduce(s, { type: "pendingRemoved", token: 3 });
     expect(s.pending).toEqual([]);
+  });
+
+  it("keeps the watched links as the engine sends them, and a new version waits with the others", () => {
+    const w: Watch = {
+      id: 1, url: "https://x.test/rel/", host: "x.test", kind: "page", every: 1440, filter: "x64", ask: true, paused: false, checking: false,
+      checkedAt: 10, changedAt: null, nextAt: 86_410, error: null, found: 0, links: 3, size: null,
+    };
+    expect(initialState().watches).toBeNull();
+    let s = reduce(initialState(), { type: "watches", watches: [w] });
+    expect(s.watches).toEqual([w]);
+    expect(reduce(s, { type: "watchFound", id: 1, name: "x.test/rel/", waiting: 1, started: 0 })).toBe(s);
+    s = reduce(s, { type: "watches", watches: [] });
+    expect(s.watches).toEqual([]);
+    const fromWatch: PendingDownload = {
+      token: 4, url: "https://x.test/app-2.zip", host: "x.test", filename: "app-2.zip", size: null, contentType: null, resumable: null,
+      saveDir: "/dl", fileKind: "archive", probing: true, incognito: false, createdAtMs: 0, fromApp: false, fromWatch: true, media: null, analysis: null,
+    };
+    s = reduce(s, { type: "pending", pending: fromWatch });
+    expect(s.pending[0]?.fromWatch).toBe(true);
   });
 
   it("keeps stream jobs in their own list, separate from downloads", () => {

@@ -10,7 +10,7 @@
 //    removed or changes status, never on progress ticks.
 
 import { markShown } from "./ui/entrance";
-import type { Download, DownloadStatus, ManagerEvent, MediaJob, Metrics, PendingDownload, Profiles, Progress, Queues, QueueState, UpdateStatus, VideoTools, ArchiveJob } from "./types";
+import type { Download, DownloadStatus, ManagerEvent, MediaJob, Metrics, PendingDownload, Profiles, Progress, Queues, QueueState, UpdateStatus, VideoTools, ArchiveJob, Watch } from "./types";
 
 export type GroupName = "active" | "queued" | "paused" | "failed" | "completed" | "cancelled";
 export type Groups = Record<GroupName, number[]>;
@@ -46,6 +46,8 @@ export interface State {
   pending: PendingDownload[];
   /** Files being taken out of archives ("Look inside"), oldest first. */
   archives: ArchiveJob[];
+  /** Watched links (null until the Watched links page loaded them). */
+  watches: Watch[] | null;
   /** Stream (HLS / DASH) downloads, oldest first. A separate list: they are not rows of the download list. */
   media: MediaJob[];
   toasts: Toast[];
@@ -136,6 +138,7 @@ export function initialState(): State {
     videoTools: null,
     pending: [],
     archives: [],
+    watches: null,
     media: [],
     toasts: [],
   };
@@ -230,6 +233,10 @@ export function reduce(state: State, ev: ManagerEvent): State {
     case "archives":
       return { ...state, archives: ev.jobs };
     case "phoneLinks":
+      return state; // told in a toast (hooks.ts); the downloads come with their own events
+    case "watches":
+      return { ...state, watches: ev.watches };
+    case "watchFound":
       return state; // told in a toast (hooks.ts); the downloads come with their own events
     case "mediaRemoved":
       return state.media.some((j) => j.id === ev.id) ? { ...state, media: state.media.filter((j) => j.id !== ev.id) } : state;

@@ -63,7 +63,7 @@ try {
   check("the title bar names the current page", (await text("[data-testid=page-title]")) === "Downloads");
 
   // ---- rail -------------------------------------------------------------------------------------
-  check("the sidebar holds Downloads, Active, Queue, Completed, History and Settings", (await ev(`document.querySelectorAll('[data-testid=rail] nav button').length`)) === 5 && (await q("[data-testid=rail] [data-testid=nav-settings]")));
+  check("the sidebar holds Downloads, Active, Queue, Completed, History, Watched links and Settings", (await ev(`document.querySelectorAll('[data-testid=rail] nav button').length`)) === 6 && (await q("[data-testid=rail] [data-testid=nav-watched]")) && (await q("[data-testid=rail] [data-testid=nav-settings]")));
   await click("[data-testid=nav-queue]");
   await waitFor(async () => (await text("[data-testid=page-title]")) === "Queue", "the page title to follow the rail");
   check("the active rail button is marked as the current page", (await ev(`document.querySelector('[data-testid=nav-queue]').getAttribute('aria-current')`)) === "page");
