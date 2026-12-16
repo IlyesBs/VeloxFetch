@@ -19,8 +19,8 @@ pub mod verify;
 
 pub use adaptive::{AdaptiveConfig, AdaptiveController, AdaptiveGate, Sample};
 pub use engine::{
-    numbered_name, part_path, DownloadConfig, DownloadControl, DownloadOutcome, DownloadRequest, Downloader, Placement, ProgressHandle,
-    ProgressSnapshot, RunEvent, RunEventKind, StopReason,
+    numbered_name, part_path, DownloadConfig, DownloadControl, DownloadOutcome, DownloadRequest, Downloader, LocalFinder, LocalQuery,
+    LocalSource, Placement, ProgressHandle, ProgressSnapshot, RunEvent, RunEventKind, StopReason,
 };
 pub use error::{DownloadError, Result};
 pub use filetype::{classify as classify_file, FileKind};

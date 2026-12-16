@@ -113,6 +113,8 @@ pub struct DownloadOutcome {
     pub checksum_verified: bool,
     /// Verified with the publisher's checksum: the list's name (`SHA256SUMS`).
     pub publisher_list: Option<String>,
+    /// Copied from this computer at home instead of the internet (Settings > Home network).
+    pub from_computer: Option<String>,
     pub info: ResourceInfo,
 }
 
@@ -151,6 +153,13 @@ pub enum RunEventKind {
     Verifying { publisher: Option<String> },
     /// The file matched that checksum.
     Verified { publisher: Option<String> },
+    /// Another computer at home has this very file (Settings > Home network): copied from it instead of the internet.
+    FromNetwork { computer: String },
+    /// The copy from that computer matched the internet's file at `samples` places: kept.
+    NetworkCopyChecked { computer: String, samples: usize },
+    /// The copy from that computer could not be used (it stopped, or differs from the internet's file): thrown away,
+    /// the file comes from the internet instead.
+    NetworkCopyRefused { computer: String, reason: String },
 }
 
 #[derive(Debug, Clone)]
@@ -206,6 +215,12 @@ struct ProgressInner {
     networks: Mutex<Vec<(String, u64)>>,
     /// Retries after one of several networks lost a transfer (counted in the segments' retries too).
     network_switches: AtomicU32,
+    /// The computer at home the bytes come from right now (Settings > Home network), `None`: the internet.
+    from_computer: Mutex<Option<String>>,
+    /// `received` when a copy from another computer began (`u64::MAX`: none now), and the bytes of the ones that ended:
+    /// not internet usage.
+    local_base: AtomicU64,
+    local_done: AtomicU64,
 }
 
 /// Cheap, cloneable, lock-light view of a running download.
@@ -233,6 +248,9 @@ impl Default for ProgressHandle {
             running: Mutex::new(Default::default()),
             networks: Mutex::new(Vec::new()),
             network_switches: AtomicU32::new(0),
+            from_computer: Mutex::new(None),
+            local_base: AtomicU64::new(u64::MAX),
+            local_done: AtomicU64::new(0),
         }))
     }
 }
@@ -289,6 +307,30 @@ impl ProgressHandle {
     }
 
     /// Bytes received through each network during this run, when requests were spread over several (else empty).
+    /// The computer at home the bytes come from right now (`None`: the internet). Its bytes are not internet usage.
+    pub fn from_computer(&self) -> Option<String> {
+        self.0.from_computer.lock().unwrap().clone()
+    }
+
+    fn set_from_computer(&self, name: Option<String>) {
+        let now = self.received();
+        let mut from = self.0.from_computer.lock().unwrap();
+        let base = self.0.local_base.swap(if name.is_some() { now } else { u64::MAX }, Ordering::Relaxed);
+        if base != u64::MAX {
+            self.0.local_done.fetch_add(now.saturating_sub(base), Ordering::Relaxed);
+        }
+        *from = name;
+    }
+
+    /// [`received`](Self::received) without what came from other computers at home: the internet's bytes.
+    pub fn internet_received(&self) -> u64 {
+        let _from = self.0.from_computer.lock().unwrap(); // the two counters change together under it
+        let now = self.received();
+        let base = self.0.local_base.load(Ordering::Relaxed);
+        let live = if base == u64::MAX { 0 } else { now.saturating_sub(base) };
+        now.saturating_sub(self.0.local_done.load(Ordering::Relaxed)).saturating_sub(live)
+    }
+
     pub fn networks(&self) -> Vec<(String, u64)> {
         self.0.networks.lock().unwrap_or_else(|p| p.into_inner()).clone()
     }
@@ -454,7 +496,38 @@ pub struct DownloadControl {
     preview: Arc<std::sync::atomic::AtomicBool>,
     /// The publisher's checksum, looked up while the file downloads (see [`set_publisher`](Self::set_publisher)).
     publisher: Arc<Mutex<Option<tokio::sync::watch::Receiver<PublisherLookup>>>>,
+    /// Asks the other computers at home for this very file before the internet (see [`LocalFinder`]).
+    local: Arc<Mutex<Option<LocalFinder>>>,
 }
+
+/// What a new download asks the other computers at home for: the link, and what the internet's server says the file
+/// is now (its size and version tag). Only a copy of that very version answers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LocalQuery {
+    pub url: String,
+    pub size: u64,
+    /// The server's strong `ETag`, else its `Last-Modified`.
+    pub validator: String,
+}
+
+/// A computer at home that has the file: where to fetch it (ranged requests, like a server), with a client of its
+/// own (no proxy, no cookies, no passwords: nothing of the internet's requests goes there).
+#[derive(Clone)]
+pub struct LocalSource {
+    pub url: Url,
+    pub client: HttpClient,
+    /// Its name, shown to the user.
+    pub computer: String,
+}
+
+/// Looks for the file on the other computers at home (`None`: nobody has it, or it is turned off). Bounded in time by
+/// whoever supplies it: the download waits for the answer.
+pub type LocalFinder = Arc<dyn Fn(LocalQuery) -> futures_util::future::BoxFuture<'static, Option<LocalSource>> + Send + Sync>;
+
+/// Places of a copy from another computer compared with the internet's file before it is kept (plus its first and
+/// last bytes), and how much at each.
+const NETWORK_SAMPLES: usize = 16;
+const NETWORK_SAMPLE_LEN: u64 = 16 * 1024;
 
 const NO_PRIORITY: u8 = u8::MAX;
 
@@ -491,6 +564,7 @@ impl Default for DownloadControl {
             priority: Arc::new(AtomicU8::new(NO_PRIORITY)),
             preview: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             publisher: Arc::new(Mutex::new(None)),
+            local: Arc::new(Mutex::new(None)),
         }
     }
 }
@@ -557,6 +631,15 @@ impl DownloadControl {
 
     fn publisher(&self) -> Option<tokio::sync::watch::Receiver<PublisherLookup>> {
         self.publisher.lock().unwrap().clone()
+    }
+
+    /// Before a new transfer, ask the other computers at home for the file (see [`LocalFinder`]).
+    pub fn set_local_finder(&self, finder: LocalFinder) {
+        *self.local.lock().unwrap() = Some(finder);
+    }
+
+    fn local_finder(&self) -> Option<LocalFinder> {
+        self.local.lock().unwrap().clone()
     }
 
     /// Record a priority change for a running download so checkpoints keep it.
@@ -933,6 +1016,91 @@ impl Downloader {
     }
 
     /// Turn a stop request into the right terminal state + error (`Paused` or `Cancelled`).
+    /// The file from another computer at home (see [`LocalSource`]): its ranged requests like a server's, without the
+    /// internet's speed limits (no internet is used), then compared with the internet's file at several places.
+    #[allow(clippy::too_many_arguments)]
+    async fn copy_from_computer(
+        &self,
+        src: &LocalSource,
+        url: &Url,
+        info: &ResourceInfo,
+        part: &Path,
+        total: u64,
+        cancel: &CancellationToken,
+        progress: &ProgressHandle,
+        extras: &RequestExtras,
+    ) -> Result<usize> {
+        tracing::info!(computer = %src.computer, "copying the file from another computer at home");
+        progress.note(RunEventKind::FromNetwork { computer: src.computer.clone() });
+        progress.set_from_computer(Some(src.computer.clone()));
+        // A computer that stops answering is given up quickly: the internet is still there.
+        let policy = RetryPolicy {
+            max_retries: 2,
+            max_throttle_retries: 2,
+            base_delay: Duration::from_millis(250),
+            max_delay: Duration::from_secs(2),
+            max_retry_after: Duration::from_secs(2),
+        };
+        let unlimited = Throttle::new(Vec::new());
+        let run = self
+            .run_parallel(&src.url, &src.client, &policy, info, part, total, cancel, progress, &unlimited, &RequestExtras::default(), false)
+            .await;
+        progress.set_from_computer(None);
+        let n = run?;
+        let samples = self.compare_with_internet(url, info, part, total, extras, cancel).await?;
+        tracing::info!(computer = %src.computer, samples, "the copy matches the internet's file");
+        progress.note(RunEventKind::NetworkCopyChecked { computer: src.computer.clone(), samples });
+        Ok(n)
+    }
+
+    /// The saved file compared with the internet's at its first and last bytes and [`NETWORK_SAMPLES`] places picked at
+    /// random (nobody can know them in advance): the number of places, or `SourceChanged` at the first difference.
+    async fn compare_with_internet(
+        &self,
+        url: &Url,
+        info: &ResourceInfo,
+        part: &Path,
+        total: u64,
+        extras: &RequestExtras,
+        cancel: &CancellationToken,
+    ) -> Result<usize> {
+        let validator = info.etag.clone().filter(|e| !e.starts_with("W/")).or_else(|| info.last_modified.clone());
+        let len = NETWORK_SAMPLE_LEN.min(total);
+        let mut starts = vec![0, total - len];
+        starts.extend((0..NETWORK_SAMPLES).map(|_| fastrand::u64(0..=total - len)));
+        starts.sort_unstable();
+        starts.dedup();
+        let client = self.client();
+        let (client, validator) = (&client, validator.as_deref());
+        let count = starts.len();
+        let checks = futures_util::stream::iter(starts.into_iter().map(|start| async move {
+            let theirs = self.fetch_exact(url, client, start, start + len - 1, validator, extras).await?;
+            let mut ours = vec![0u8; len as usize];
+            let mut file = tokio::fs::File::open(part).await?;
+            tokio::io::AsyncSeekExt::seek(&mut file, std::io::SeekFrom::Start(start)).await?;
+            tokio::io::AsyncReadExt::read_exact(&mut file, &mut ours).await?;
+            if ours != theirs {
+                return Err(HttpError::SourceChanged(format!("the copy differs from the internet's file at byte {start}")).into());
+            }
+            Ok::<_, DownloadError>(())
+        }))
+        .buffer_unordered(JOIN_LOOKS_AT_ONCE)
+        .try_collect::<Vec<()>>();
+        tokio::select! {
+            biased;
+            _ = cancel.cancelled() => Err(DownloadError::Cancelled),
+            r = checks => r.map(|_| count),
+        }
+    }
+
+    /// A new transfer from nothing, in place of what came from another computer (not kept: see `copy_from_computer`).
+    async fn start_over(&self, rec: DownloadRecord, info: &ResourceInfo, progress: &ProgressHandle) -> Result<DownloadRecord> {
+        let _ = tokio::fs::remove_file(part_path(&rec.destination)).await;
+        let rec = self.plan_fresh(rec, info).await?;
+        progress.init(rec.total_size, rec.segments.clone());
+        Ok(rec)
+    }
+
     async fn on_stop(&self, control: &DownloadControl, rec: &mut DownloadRecord) -> DownloadError {
         if control.stop_reason() == Some(StopReason::Cancel) {
             self.discard(rec).await;
@@ -1161,7 +1329,41 @@ impl Downloader {
             progress.set_id(id);
         }
 
-        let checkpointer = self.store.clone().map(|store| {
+        // ---- another computer at home first (Settings > Home network) ---------------------------
+        // Only a new transfer of a file whose size and version the server tells (so the copy can be compared with the
+        // internet's file), never one continued: saved bytes are the internet's.
+        let mut from_network: Option<(usize, String)> = None;
+        let version = info.etag.clone().filter(|e| !e.starts_with("W/")).or_else(|| info.last_modified.clone());
+        if let (false, true, Some(size), Some(validator), Some(find)) =
+            (resumed, parallel, rec.total_size.filter(|t| *t > 0), version, control.local_finder())
+        {
+            let found = tokio::select! {
+                biased;
+                _ = cancel.cancelled() => None,
+                f = find(LocalQuery { url: url.to_string(), size, validator }) => f,
+            };
+            if cancel.is_cancelled() {
+                return Err(self.on_stop(&control, &mut rec).await);
+            }
+            if let Some(src) = found {
+                match self.copy_from_computer(&src, &url, &info, &part, size, &cancel, &progress, &extras).await {
+                    Ok(n) => from_network = Some((n, src.computer.clone())),
+                    Err(DownloadError::Cancelled) => {
+                        // Never continued later: what came from the other computer was not compared with the internet yet.
+                        rec = self.start_over(rec, &info, &progress).await?;
+                        return Err(self.on_stop(&control, &mut rec).await);
+                    }
+                    Err(e) => {
+                        tracing::warn!(computer = %src.computer, error = %e, "the copy from another computer was not used");
+                        progress.note(RunEventKind::NetworkCopyRefused { computer: src.computer.clone(), reason: e.to_string() });
+                        rec = self.start_over(rec, &info, &progress).await?;
+                    }
+                }
+            }
+        }
+
+        // Not during a copy from another computer: its bytes are saved only once compared with the internet's file.
+        let checkpointer = self.store.clone().filter(|_| from_network.is_none()).map(|store| {
             let (rec, progress, part, every, control) =
                 (rec.clone(), progress.clone(), part.clone(), self.cfg.checkpoint_interval, control.clone());
             let stop = CancellationToken::new();
@@ -1187,8 +1389,23 @@ impl Downloader {
         });
 
         let total = rec.total_size.unwrap_or(0);
-        let run = if parallel {
-            self.run_parallel(&url, &info, &part, total, &cancel, &progress, &throttle, &extras, control.preview()).await
+        let run = if let Some((n, _)) = &from_network {
+            Ok(*n)
+        } else if parallel {
+            self.run_parallel(
+                &url,
+                &self.client(),
+                &self.cfg.retry,
+                &info,
+                &part,
+                total,
+                &cancel,
+                &progress,
+                &throttle,
+                &extras,
+                control.preview(),
+            )
+            .await
         } else {
             // No size announced: the file is made while it is sent (an export, a generated report). Like a browser,
             // wait for such a server as long as it takes, before it answers and between two pieces.
@@ -1323,6 +1540,7 @@ impl Downloader {
             resumed,
             checksum_verified: expected_checksum.is_some(),
             publisher_list,
+            from_computer: from_network.map(|(_, c)| c),
             info,
         })
     }
@@ -1555,6 +1773,8 @@ impl Downloader {
     async fn run_parallel(
         &self,
         url: &Url,
+        client: &HttpClient,
+        policy: &RetryPolicy,
         info: &ResourceInfo,
         part: &Path,
         total: u64,
@@ -1573,7 +1793,7 @@ impl Downloader {
         // Spread over several networks: every network at its full speed from the start, 8 connections each (what a
         // network needs to be filled), never fewer than 4 each (only the server's own "too many" goes below; the
         // user's connection limit stays the ceiling).
-        let networks = self.client().spread_networks(url);
+        let networks = client.spread_networks(url);
         let spread = networks > 1;
         let (per_start, per_floor) = (8, 4);
         let floor = if spread { (per_floor * networks).min(ceiling) } else { 1 };
@@ -1607,13 +1827,13 @@ impl Downloader {
             let claims = claims.clone();
             let joins = joins.clone();
             let (client, url, part, group, progress, validator, policy, gate, throttle, controller, extras) = (
-                self.client(),
+                client.clone(),
                 url.clone(),
                 part.to_path_buf(),
                 group.clone(),
                 progress.clone(),
                 validator.clone(),
-                self.cfg.retry.clone(),
+                policy.clone(),
                 gate.clone(),
                 throttle.clone(),
                 controller.clone(),
@@ -1918,7 +2138,7 @@ impl Downloader {
             Some(e) => Err(e),
             None => {
                 let joins = std::mem::take(&mut *joins.lock().unwrap());
-                self.check_joins(url, part, total, validator.as_deref(), extras, joins, cancel).await?;
+                self.check_joins(url, client, part, total, validator.as_deref(), extras, joins, cancel).await?;
                 Ok(gate.peak_active().max(1))
             }
         }
@@ -1931,6 +2151,7 @@ impl Downloader {
     async fn check_joins(
         &self,
         url: &Url,
+        client: &HttpClient,
         part: &Path,
         total: u64,
         validator: Option<&str>,
@@ -1965,7 +2186,7 @@ impl Downloader {
         // each waits for its own answer, which on a slow server added seconds per join to the very end.
         let checks = futures_util::stream::iter(look.into_iter().map(|(at, start, saved)| async move {
             let end = start + saved.len() as u64 - 1;
-            let body = self.fetch_exact(url, start, end, validator, extras).await?;
+            let body = self.fetch_exact(url, client, start, end, validator, extras).await?;
             if body != saved {
                 return Err(HttpError::SourceChanged(format!("the bytes at offset {at} come from another version of the file")).into());
             }
@@ -1981,8 +2202,15 @@ impl Downloader {
     }
 
     /// Exactly the bytes `start..=end`, from one checked ranged request (retried like a segment).
-    async fn fetch_exact(&self, url: &Url, start: u64, end: u64, validator: Option<&str>, extras: &RequestExtras) -> Result<Vec<u8>> {
-        let client = self.client();
+    async fn fetch_exact(
+        &self,
+        url: &Url,
+        client: &HttpClient,
+        start: u64,
+        end: u64,
+        validator: Option<&str>,
+        extras: &RequestExtras,
+    ) -> Result<Vec<u8>> {
         retry::with_retry(
             &self.cfg.retry,
             &CancellationToken::new(),

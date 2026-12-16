@@ -49,6 +49,8 @@ export interface Download {
   startAt: string | null;
   /** Running, but every connection is waiting to try again after an error. */
   retrying: boolean;
+  /** The bytes come from this computer at home right now (Settings > Home network), not the internet. */
+  fromComputer?: string | null;
   /** Paused by its queue's rules: resumes on its own when the queue opens again. */
   held: boolean;
   /** Download Doctor: why it failed (or what the engine retries), where the problem is, what to do. */
@@ -458,6 +460,32 @@ export interface Progress {
   etaSecs: number | null;
   connections: number;
   retrying: boolean;
+  fromComputer?: string | null;
+}
+
+/** Settings > Home network: download once for the whole house. */
+export interface HomeShare {
+  share: boolean;
+  useCopies: boolean;
+  /** Shown so it can be typed on the other computers; null until one is made or entered. */
+  code: string | null;
+  computer: string;
+  listening: boolean;
+  portBusy: boolean;
+  savedBytes: number;
+  /** The code survives a restart. */
+  codeKept: boolean;
+}
+
+export interface SetHomeShare {
+  share?: boolean;
+  useCopies?: boolean;
+  computer?: string;
+}
+
+export interface HomeComputer {
+  name: string;
+  sharing: boolean;
 }
 
 export interface Tick {

@@ -40,14 +40,15 @@ const lockedCrates = () => [...lock().matchAll(/^name = "([^"]+)"$/gm)].map((m) 
 // ---------------------------------------------------------------------------------------------
 // 12.2 Localhost security: there is no local network service to attack
 
-test("no shipped code opens a TCP or UDP listening socket, except the Linux / macOS preview address built to 12.2", () => {
+test("no shipped code opens a TCP or UDP listening socket, except the Linux / macOS preview address built to 12.2 and sharing at home", () => {
   const bad = [];
   const PREVIEW = path.join("apps", "desktop", "src-tauri", "src", "preview_server.rs");
   const LANES = path.join("crates", "http-client", "src", "lanes.rs");
+  const HOME = path.join("crates", "download-manager", "src", "manager", "home.rs");
   for (const f of shippedRust()) {
     const text = withoutTestModules(fs.readFileSync(f, "utf8"));
     const rel = path.relative(ROOT, f);
-    if (/\b(TcpListener|UdpSocket)\b|Type::(DGRAM|STREAM|RAW)/.test(text) && rel !== PREVIEW && rel !== LANES) bad.push(rel);
+    if (/\b(TcpListener|UdpSocket)\b|Type::(DGRAM|STREAM|RAW)/.test(text) && rel !== PREVIEW && rel !== LANES && rel !== HOME) bad.push(rel);
   }
   // Several networks at once asks the system which route it would use to a server (so a VPN is never gone around):
   // one datagram socket, never bound by hand, never sent on, read or listening, closed at once. Nothing else.
@@ -79,6 +80,50 @@ test("no shipped code opens a TCP or UDP listening socket, except the Linux / ma
   const plist = read("apps", "desktop", "src-tauri", "packaging", "macos", "Info.plist");
   assert.match(plist, /<key>NSAllowsLocalNetworking<\/key>\s*<true\/>/);
   assert.doesNotMatch(plist, /NSAllowsArbitraryLoads|NSExceptionDomains/, "no wider exception");
+});
+
+// "Download once for the whole house" (Settings > Home network): a service on the home network by its nature (the other
+// computers of the home ask it for files), so it is built to be one there and nothing more.
+test("sharing at home listens only when the user turns it on, and answers only a signed question from the home network", () => {
+  const home = withoutTestModules(read("crates", "download-manager", "src", "manager", "home.rs"));
+  // Three sockets in all: the listener for questions (its fixed port), the transfers' (a free port), and a question's own.
+  assert.equal((home.match(/\b(UdpSocket|TcpListener)::bind\(/g) ?? []).length, 3);
+  assert.match(home, /UdpSocket::bind\(\(Ipv4Addr::UNSPECIFIED, self\.inner\.cfg\.home_port\)\)/);
+  assert.match(home, /TcpListener::bind\(\(Ipv4Addr::UNSPECIFIED, 0\)\)/);
+  assert.match(home, /UdpSocket::bind\(\(Ipv4Addr::UNSPECIFIED, 0\)\)/, "a question is sent from a free port, never listened on after");
+  // Off until the user turns it on: the two listeners are opened only by `restart_home`, past the user's "share" choice
+  // and a home code.
+  const restart = home.slice(home.indexOf("pub(super) async fn restart_home"), home.indexOf("pub(super) fn stop_home"));
+  assert.match(restart, /h\.share\.then\(\|\| h\.code\.clone\(\)/, "only when sharing is on, with a code");
+  assert.ok(restart.indexOf("let Some((code, name)) = want else { return };") < restart.indexOf("UdpSocket::bind"), "nothing opened otherwise");
+  assert.match(home, /let on = \|k\| code\.is_some\(\) && get\(k\)\.as_deref\(\) == Some\("true"\);/, "off unless saved on");
+  // Only the home network: questions and transfers from any other address are dropped before anything is read.
+  const answer = home.slice(home.indexOf("async fn answer("), home.indexOf("async fn offer("));
+  assert.match(answer, /if !is_home_address\(from\) \{\s*return None;/);
+  const serve = home.slice(home.indexOf("async fn serve_files("), home.indexOf("pub(super) struct Request"));
+  assert.match(serve, /if !is_home_address\(from\.ip\(\)\) \{\s*continue;/);
+  // Every message signed with the key made from the home code (HMAC-SHA256), checked in constant time, new (a random
+  // number never answered twice, within minutes of the clock), at a limited rate.
+  assert.match(home, /type HmacSha256 = Hmac<Sha256>;/);
+  assert.match(home, /same\(&p\.m, &p\.signature\(key\)\)/);
+  assert.match(answer, /Packet::read\(buf, &shared\.key, &shared\.hid\)\?/);
+  assert.match(answer, /CLOCK_SKEW_SECS/);
+  assert.match(answer, /seen\.contains\(&q\.n\)/);
+  assert.match(answer, /MAX_QUESTIONS_PER_SEC/);
+  assert.match(answer, /matches!\(q\.t\.as_str\(\), "q" \| "p"\)/, "a question for one file, or who is there: no list of files");
+  // A transfer: GET only, a bounded request, a ticket for one file, for the computer it was given to, for a while.
+  assert.match(home, /if method != "GET" \{\s*return None;/);
+  assert.match(home, /const HEAD_LIMIT: usize = /);
+  assert.match(home, /const MAX_CONNECTIONS: usize = \d+;/);
+  assert.match(home, /Some\(t\) if t\.ip == from && t\.until > Instant::now\(\)/);
+  // What is offered: a finished download, inside the download folders, a plain file at the size it was downloaded at.
+  const offer = home.slice(home.indexOf("async fn offer("), home.indexOf("async fn serve_files("));
+  assert.match(offer, /rec\.status != DownloadStatus::Completed \|\| inner\.roots\.check\(&rec\.destination\)\.is_err\(\)/);
+  assert.match(offer, /!meta\.is_file\(\) \|\| meta\.len\(\) != size/);
+  // And a copy is never kept on its word: compared with the internet's file at places picked at random.
+  const engine = withoutTestModules(read("crates", "downloader-core", "src", "engine.rs"));
+  assert.match(engine, /let samples = self\.compare_with_internet\(url, info, part, total, extras, cancel\)\.await\?;/);
+  assert.match(engine, /fastrand::u64\(0\.\.=total - len\)/);
 });
 
 test("the browser link is a named pipe / unix socket, never a TCP port", () => {

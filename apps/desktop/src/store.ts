@@ -150,7 +150,8 @@ function mergeProgress(d: Download, p: Progress): Download {
     d.speedBps === p.speedBps &&
     d.etaSecs === p.etaSecs &&
     d.connections === p.connections &&
-    d.retrying === (p.retrying ?? false)
+    d.retrying === (p.retrying ?? false) &&
+    (d.fromComputer ?? null) === (p.fromComputer ?? null)
   ) {
     return d;
   }
@@ -162,6 +163,7 @@ function mergeProgress(d: Download, p: Progress): Download {
     etaSecs: p.etaSecs,
     connections: p.connections,
     retrying: p.retrying ?? false,
+    fromComputer: p.fromComputer ?? null,
   };
 }
 

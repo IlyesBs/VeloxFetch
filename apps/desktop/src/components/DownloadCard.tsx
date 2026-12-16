@@ -224,6 +224,12 @@ export const DownloadCard = memo(function DownloadCard({ id, onOpen, density = "
             {!running && !done && <StatusChip status={d.status} />}
             <VerifyBadge verify={d.verify} />
             <FinishByBadge d={d} />
+            {running && d.fromComputer && (
+              <span className="flex min-w-0 items-center gap-1.5 font-medium text-ok" data-testid="card-from-computer" title={t("home.title")}>
+                <Icon name="network" size={14} className="shrink-0" />
+                <span className="truncate">{t("home.from", { name: d.fromComputer })}</span>
+              </span>
+            )}
             {d.status === "queued" && <span>{t(d.idle ? "card.notStarted" : "card.waitingSlot")}</span>}
             <span className="num ltr">
               {formatBytes(done ? (d.totalSize ?? d.downloaded) : d.downloaded)}

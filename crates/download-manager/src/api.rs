@@ -122,6 +122,45 @@ pub struct SetSpeedLimit {
     pub bytes_per_sec: Option<u64>,
 }
 
+/// Settings > Home network: download once for the whole house.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HomeShareDto {
+    /// This computer answers the others with its finished downloads.
+    pub share: bool,
+    /// New downloads ask the other computers first.
+    pub use_copies: bool,
+    /// The home code (shown so it can be typed on the other computers); `None` until one is made or entered.
+    pub code: Option<String>,
+    /// The name the other computers see.
+    pub computer: String,
+    /// Sharing is on and answering now.
+    pub listening: bool,
+    /// Sharing is on, but another program uses the port the computers find each other on.
+    pub port_busy: bool,
+    /// Bytes that came from the other computers instead of the internet, in all.
+    pub saved_bytes: u64,
+    /// The code survives a restart (sealed with the credential store); otherwise it is typed again.
+    pub code_kept: bool,
+}
+
+/// A change to Settings > Home network (fields left out stay as they are).
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SetHomeShare {
+    pub share: Option<bool>,
+    pub use_copies: Option<bool>,
+    pub computer: Option<String>,
+}
+
+/// A computer of this home that answered.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HomeComputerDto {
+    pub name: String,
+    pub sharing: bool,
+}
+
 /// "Finish by": give a download a time it must be done by (`at`, seconds since 1970, UTC), or take it away (`None`).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -617,6 +656,8 @@ pub struct ProgressDto {
     pub connections: usize,
     /// Every connection is waiting to try again after an error.
     pub retrying: bool,
+    /// The bytes come from this computer at home right now (Settings > Home network), not the internet.
+    pub from_computer: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -1710,6 +1751,10 @@ pub struct ManagerConfig {
     /// Tests only: the publisher's checksum is looked for next to plain `http` links too (the test servers are
     /// local, plain http). Never set by a release build: there, `https` links only.
     pub publisher_over_http: bool,
+    /// The port the computers of a home find each other on (Settings > Home network; tests use their own).
+    pub home_port: u16,
+    /// Tests only: questions go to these addresses instead of the home network's broadcast.
+    pub home_peers: Option<Vec<std::net::SocketAddr>>,
 }
 
 impl ManagerConfig {
@@ -1742,6 +1787,8 @@ impl ManagerConfig {
             recovery_max_tries: crate::manager::RECOVERY_MAX_TRIES,
             test_networks: None,
             publisher_over_http: false,
+            home_port: crate::manager::HOME_PORT,
+            home_peers: None,
         }
     }
 }
