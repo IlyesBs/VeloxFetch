@@ -44,6 +44,8 @@ export async function bootstrap(): Promise<() => void> {
     if (ev.type === "tick") lastTick = Date.now();
     // Links from the phone that started at once: said here (the ones that wait are asked about in the popup).
     if (ev.type === "phoneLinks" && ev.started > 0) store.toast("info", t("phone.started", { n: ev.started }));
+    // A watched link's new version that started at once (one that waits is asked about in the popup).
+    if (ev.type === "watchFound" && ev.started > 0) store.toast("info", t("watch.started", { name: ev.name }));
     store.dispatch(ev);
   });
   const reload = async () => {

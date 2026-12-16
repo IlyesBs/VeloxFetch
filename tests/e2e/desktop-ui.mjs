@@ -53,8 +53,8 @@ try {
   await invoke("set_speed_limit", { request: { target: { kind: "global" }, bytesPerSec: 3 * MB } });
 
   // ---- structure ---------------------------------------------------------------------------
-  check("top navigation has Downloads / Queue / History / Settings",
-    (await count("nav[aria-label=Main] button")) === 5 && !!(await q("[data-testid=nav-settings]")));
+  check("top navigation has Downloads / Queue / History / Watched links / Settings",
+    (await count("nav[aria-label=Main] button")) === 6 && !!(await q("[data-testid=nav-watched]")) && !!(await q("[data-testid=nav-settings]")));
   check("the dashboard shows the six information cards and the Smart throttle HUD", (await count("[data-testid=bento] > div")) === 6 && !!(await q("[data-testid=throttle-hud]")));
   check("empty state is shown before any download", (await text("main"))?.includes("No downloads yet"));
   await theme("light");

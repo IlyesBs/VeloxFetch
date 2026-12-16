@@ -510,6 +510,48 @@ export interface SetPhoneLink {
   ask?: boolean;
 }
 
+/** Watched links: a file or a page checked every so often; its new version is downloaded. */
+export interface Watch {
+  id: number;
+  url: string;
+  host: string;
+  /** null until the first check. */
+  kind: "file" | "page" | null;
+  /** Minutes between checks. */
+  every: number;
+  /** A page: only links with every word of it. */
+  filter: string;
+  /** A new version waits for the user (otherwise it starts at once). */
+  ask: boolean;
+  paused: boolean;
+  checking: boolean;
+  checkedAt: number | null;
+  changedAt: number | null;
+  /** Unix seconds (0: as soon as possible); null while paused. */
+  nextAt: number | null;
+  /** Why the last check failed: "status 404", "timeout", "unreachable", "not_page", "now_page", "unreadable", "invalid". */
+  error: string | null;
+  found: number;
+  /** A page: the download links known on it. */
+  links: number | null;
+  size: number | null;
+}
+
+export interface AddWatch {
+  url: string;
+  every?: number;
+  filter?: string;
+  ask?: boolean;
+}
+
+export interface EditWatch {
+  id: number;
+  every?: number;
+  filter?: string;
+  ask?: boolean;
+  paused?: boolean;
+}
+
 export interface HomeComputer {
   name: string;
   sharing: boolean;
@@ -640,6 +682,8 @@ export interface PendingDownload {
   fromApp: boolean;
   /** Sent from the user's phone (Settings > Network > Send links from your phone). */
   fromPhone?: boolean;
+  /** The new version of a watched link. */
+  fromWatch?: boolean;
   url: string;
   host: string;
   filename: string;
@@ -819,6 +863,10 @@ export type ManagerEvent =
   | { type: "archiveRemoved"; id: number }
   /** Links came from the user's phone: some wait for the user, some started. */
   | { type: "phoneLinks"; waiting: number; started: number }
+  /** The watched links changed (the whole list). */
+  | { type: "watches"; watches: Watch[] }
+  /** A watched link has a new version: some wait for the user, some started. */
+  | { type: "watchFound"; id: number; name: string; waiting: number; started: number }
   /** The UI's own: the list of archive jobs, loaded at start. */
   | { type: "archives"; jobs: ArchiveJob[] };
 

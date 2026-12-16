@@ -170,6 +170,29 @@ test("the phone's page listens only when the user turns it on, and takes a link 
   assert.match(phone, /BrowserContext::default\(\)/);
 });
 
+test("a watched link is only read: a page is read in part and never run, nothing secret is kept, and a new version waits for the user", () => {
+  const watched = withoutTestModules(read("crates", "download-manager", "src", "manager", "watched.rs"));
+  // Nothing listens, nothing runs: the page is text searched for links.
+  assert.ok(!/TcpListener|UdpSocket|Command::new|std::process/.test(watched));
+  // Only web links, never with a user name or password (the list is kept in the settings, in clear); no videos.
+  assert.match(watched, /validate::url_without_credentials\(s\.trim\(\)\)\?/);
+  assert.match(watched, /if !matches!\(link\.scheme\(\), "http" \| "https"\) \|\| !link\.username\(\)\.is_empty\(\) \|\| link\.password\(\)\.is_some\(\)/);
+  // Bounded: what is read of a page, how long a check may take, links remembered and downloaded per check, links watched.
+  assert.match(watched, /const PAGE_LIMIT: usize = \d+ \* 1024 \* 1024;/);
+  assert.match(watched, /if body\.len\(\) >= PAGE_LIMIT \{\s*break;/);
+  assert.match(watched, /tokio::time::timeout\(CHECK_WAIT/);
+  assert.match(watched, /const MAX_NEW_PER_CHECK: usize = \d;/);
+  assert.match(watched, /\.take\(MAX_NEW_PER_CHECK\)/);
+  assert.match(watched, /pub const MAX_WATCHES: usize = \d+;/);
+  assert.match(watched, /const EVERY_CHOICES: &\[u32\] = &\[1440, 15,/, "once a day by default, every 15 minutes at most");
+  // The links already there when it was added are never downloaded; a new one waits for the user unless they chose
+  // otherwise, and goes through the same checks as any download (no file name, folder or header from the page).
+  assert.match(watched, /let found = if first \{\s*Found::First/);
+  assert.match(watched, /ask: req\.ask\.unwrap_or\(true\)/);
+  assert.match(watched, /NewDownload \{ url: link\.clone\(\), \.\.Default::default\(\) \}/);
+  assert.match(watched, /add_pending_from\(req, BrowserContext::default\(\), false, pending::Via::Watch\)/);
+});
+
 test("the browser link is a named pipe / unix socket, never a TCP port", () => {
   const transport = read("crates", "browser-bridge", "src", "transport.rs");
   assert.match(transport, /pipe|UnixListener|UnixStream/i);

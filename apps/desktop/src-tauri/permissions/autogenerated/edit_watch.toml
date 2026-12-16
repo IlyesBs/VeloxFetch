@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-edit-watch"
+description = "Enables the edit_watch command without any pre-configured scope."
+commands.allow = ["edit_watch"]
+
+[[permission]]
+identifier = "deny-edit-watch"
+description = "Denies the edit_watch command without any pre-configured scope."
+commands.deny = ["edit_watch"]

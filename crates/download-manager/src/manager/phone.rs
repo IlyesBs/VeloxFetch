@@ -323,7 +323,12 @@ impl DownloadManager {
                 self.start_media(MediaRequest { url: link.to_string(), ..Default::default() }).await.map(|j| Sent::Video(j.id))
             }
             (false, true) => self
-                .add_pending_from(NewDownload { url: link.to_string(), ..Default::default() }, BrowserContext::default(), false, true)
+                .add_pending_from(
+                    NewDownload { url: link.to_string(), ..Default::default() },
+                    BrowserContext::default(),
+                    false,
+                    pending::Via::Phone,
+                )
                 .await
                 .map(|p| Sent::Waiting(p.token)),
             (false, false) => {

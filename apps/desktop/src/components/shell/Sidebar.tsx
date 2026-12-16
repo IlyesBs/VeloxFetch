@@ -5,7 +5,7 @@ import { setPrefs } from "../../prefs";
 import { Icon, Logo, type IconName } from "../../ui/icons";
 import { ThrottleHud } from "../ThrottleHud";
 
-export type RouteName = "downloads" | "active" | "queue" | "completed" | "history" | "settings" | "help";
+export type RouteName = "downloads" | "active" | "queue" | "completed" | "history" | "watched" | "settings" | "help";
 /** What the sidebar's rows lead to: each row has its own view. */
 export type NavTarget = RouteName;
 
@@ -15,6 +15,7 @@ const TABS: { name: NavTarget; label: Key; icon: IconName; keys?: string }[] = [
   { name: "queue", label: "nav.queue", icon: "layers", keys: "Ctrl+2" },
   { name: "completed", label: "nav.completed", icon: "checkCircle" },
   { name: "history", label: "nav.history", icon: "history", keys: "Ctrl+3" },
+  { name: "watched", label: "nav.watched", icon: "eye" },
 ];
 
 /**

@@ -21,6 +21,7 @@
 //! | `/signed/<token>/..` | the file, or `403` once `<token>` is in `State::expired` (a signed link that expired) or to a client from `State::refuse_peer` |
 //! | `/noetag/..` | the file, without an `ETag` (nothing proves its version) |
 //! | `../dated/..` | (anywhere in the path) also sends a fixed `Last-Modified` |
+//! | a fixed document (`Server::put`) | exactly that body; announced as `text/html` when its path ends in `.html` |
 //!
 //! Server-wide knobs live in [`State`] (pace, failures, a slow answer, one request at a time...).
 
@@ -297,7 +298,9 @@ async fn handle_one(s: &mut tokio::net::TcpStream, st: &Arc<State>) -> bool {
         if !delay.is_zero() {
             tokio::time::sleep(delay).await;
         }
-        let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: {conn_hdr}\r\n\r\n", body.len());
+        // A fixed document whose path ends in `.html` is a web page.
+        let ctype = if path.split('?').next().unwrap_or("").ends_with(".html") { "Content-Type: text/html; charset=utf-8\r\n" } else { "" };
+        let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n{ctype}Connection: {conn_hdr}\r\n\r\n", body.len());
         let ok = s.write_all(head.as_bytes()).await.is_ok() && (method == "HEAD" || s.write_all(&body).await.is_ok());
         return ok && keep_alive;
     }

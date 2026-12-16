@@ -772,6 +772,17 @@ pub enum ManagerEvent {
         waiting: u32,
         started: u32,
     },
+    /// The watched links changed (added, checked, being checked...): the whole list.
+    Watches {
+        watches: Vec<WatchDto>,
+    },
+    /// A watched link has a new version: `waiting` wait for the user (the download popup asks), `started` started.
+    WatchFound {
+        id: u64,
+        name: String,
+        waiting: u32,
+        started: u32,
+    },
 }
 
 /// "Look inside" a ZIP archive: its link.
@@ -1288,6 +1299,8 @@ pub struct PendingDto {
     pub from_app: bool,
     /// Sent from the user's phone (Settings > Network > Send links from your phone): the dialog says so.
     pub from_phone: bool,
+    /// The new version of a watched link (Watched links): the dialog says so.
+    pub from_watch: bool,
     /// Set for a video from the browser's "Download video" bar: the UI opens the video dialog
     /// (quality choice) instead of the file confirmation.
     pub media: Option<PendingMedia>,
@@ -1841,4 +1854,70 @@ impl ManagerConfig {
             phone_hosts: None,
         }
     }
+}
+
+/// What a watched link is (decided by its first check).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum WatchKind {
+    /// A file: downloaded again when the server has a new version of it.
+    File,
+    /// A web page: a new download link on it is downloaded.
+    Page,
+}
+
+/// A watched link, for the Watched links page.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WatchDto {
+    pub id: u64,
+    /// Shown (a signature or token in the link stays hidden).
+    pub url: String,
+    pub host: String,
+    /// `None` until the first check.
+    pub kind: Option<WatchKind>,
+    /// Minutes between checks.
+    pub every: u32,
+    /// A page: only links with every word of it.
+    pub filter: String,
+    /// A new version waits for the user (otherwise it starts at once).
+    pub ask: bool,
+    pub paused: bool,
+    /// Being checked right now.
+    pub checking: bool,
+    /// Unix seconds.
+    pub checked_at: Option<i64>,
+    pub changed_at: Option<i64>,
+    /// The next check (Unix seconds; 0: as soon as possible), `None` while paused.
+    pub next_at: Option<i64>,
+    /// Why the last check failed, as a short code (`status 404`, `timeout`, `unreachable`, `not_page`, `now_page`,
+    /// `unreadable`, `invalid`).
+    pub error: Option<String>,
+    /// New versions found since it was added.
+    pub found: u32,
+    /// A page: the download links known on it.
+    pub links: Option<u32>,
+    /// A file: its size, when the server says it.
+    pub size: Option<u64>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AddWatch {
+    pub url: String,
+    /// Minutes between checks: 15, 60, 360, 1440 (the default) or 10080.
+    pub every: Option<u32>,
+    pub filter: Option<String>,
+    /// Default: yes.
+    pub ask: Option<bool>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EditWatch {
+    pub id: u64,
+    pub every: Option<u32>,
+    pub filter: Option<String>,
+    pub ask: Option<bool>,
+    pub paused: Option<bool>,
 }

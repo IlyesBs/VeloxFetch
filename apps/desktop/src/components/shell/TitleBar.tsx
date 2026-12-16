@@ -11,6 +11,7 @@ const PAGE: Record<RouteName | "detail", Key> = {
   queue: "nav.queue",
   completed: "nav.completed",
   history: "nav.history",
+  watched: "nav.watched",
   settings: "nav.settings",
   help: "nav.help",
   detail: "nav.detail",
