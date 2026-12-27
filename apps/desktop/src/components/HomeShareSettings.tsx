@@ -5,7 +5,9 @@ import { act, store } from "../hooks";
 import { useT } from "../i18n";
 import { formatBytes } from "../format";
 import type { HomeComputer, HomeShare } from "../types";
+import { Icon } from "../ui/icons";
 import { Panel } from "../ui/primitives";
+import { HomeFilesDialog } from "./HomeFilesDialog";
 
 /** How often it is read again while Settings is open (what it saved, whether it answers). */
 const REFRESH_MS = 5000;
@@ -22,6 +24,7 @@ export function HomeShareSettings() {
   const [shown, setShown] = useState(false);
   const [name, setName] = useState<string | null>(null);
   const [found, setFound] = useState<HomeComputer[] | null>(null);
+  const [browsing, setBrowsing] = useState(false);
 
   const refresh = useCallback(async (loud: boolean) => {
     try {
@@ -50,6 +53,16 @@ export function HomeShareSettings() {
   const saveName = () => {
     if (!state || name === null || name.trim() === state.computer) return setName(null);
     void run(() => api.setHomeShare({ computer: name.trim() }), t("home.nameSaved")).then((next) => next && setName(null));
+  };
+
+  const addFolder = async () => {
+    setBusy(true);
+    const next = await act(() => api.chooseHomeFolder());
+    setBusy(false);
+    if (next) {
+      setState(next);
+      store.toast("info", t("homef.folderAdded"));
+    }
   };
 
   const find = async () => {
@@ -151,6 +164,46 @@ export function HomeShareSettings() {
             </p>
           )}
 
+          <div className="mt-4" data-testid="home-folders">
+            <p className="text-[13px] font-medium">{t("homef.folders")}</p>
+            <p className="mt-0.5 text-xs text-dim">{t("homef.foldersHint")}</p>
+            {state.folders.length > 0 && (
+              <ul className="mt-2 divide-y divide-line rounded-xl border border-line bg-raised">
+                {state.folders.map((f) => (
+                  <li key={f} className="flex items-center gap-2 px-3 py-2 text-[13px]" data-testid="home-folder">
+                    <Icon name="folder" size={15} className="shrink-0 text-accent" />
+                    <span className="min-w-0 flex-1 truncate" title={f}>
+                      {f}
+                    </span>
+                    <button
+                      className="btn btn-ghost btn-icon shrink-0"
+                      data-testid="home-folder-remove"
+                      aria-label={t("homef.stop", { folder: f })}
+                      title={t("homef.stop", { folder: f })}
+                      disabled={busy}
+                      onClick={() => void run(() => api.setHomeShare({ removeFolder: f }), t("homef.folderRemoved"))}
+                    >
+                      <Icon name="x" size={14} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {state.folders.length > 0 && !state.share && (
+              <p className="mt-1.5 text-xs text-warn" data-testid="home-folders-off">
+                {t("homef.notSharing")}
+              </p>
+            )}
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <button className="btn" data-testid="home-add-folder" disabled={busy || state.folders.length >= 10} onClick={() => void addFolder()}>
+                <Icon name="plus" size={14} /> {t("homef.add")}
+              </button>
+              <button className="btn" data-testid="home-browse" disabled={busy} onClick={() => setBrowsing(true)}>
+                <Icon name="network" size={14} /> {t("homef.browse")}
+              </button>
+            </div>
+          </div>
+
           <label className="mt-4 block text-xs text-dim">
             {t("home.name")}
             <input
@@ -197,6 +250,7 @@ export function HomeShareSettings() {
         </>
       )}
       <p className="mt-4 text-xs text-dim">{t("home.privacy")}</p>
+      {browsing && <HomeFilesDialog onClose={() => setBrowsing(false)} />}
     </Panel>
   );
 }

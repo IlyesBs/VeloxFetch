@@ -475,12 +475,35 @@ export interface HomeShare {
   savedBytes: number;
   /** The code survives a restart. */
   codeKept: boolean;
+  /** Folders shared besides the downloads (their files are offered and listed to the other computers). */
+  folders: string[];
 }
 
 export interface SetHomeShare {
   share?: boolean;
   useCopies?: boolean;
   computer?: string;
+  /** Stop sharing this folder (exactly as `folders` gives it). Folders are added only with the folder dialog. */
+  removeFolder?: string;
+}
+
+/** The files another computer of this home shares, as it listed them. */
+export interface HomeFiles {
+  /** Names this list when files are copied from it. */
+  token: number;
+  computer: string;
+  files: HomeFile[];
+  /** It shares more files than it lists. */
+  more: boolean;
+}
+
+export interface HomeFile {
+  index: number;
+  /** The shared folder's name, then the path inside it, with "/". */
+  path: string;
+  size: number;
+  /** Unix seconds. */
+  modified: number;
 }
 
 /** Settings > Network > Send links from your phone. */
@@ -909,6 +932,8 @@ export interface ArchiveJob {
   files: string[];
   error: string | null;
   errorCode: "damaged" | "network" | "write" | null;
+  /** Files copied from another computer of this home (its name), not taken out of an archive. */
+  fromComputer?: string | null;
 }
 
 /** Updates of VeloxFetch itself (Settings > Updates, the status bar). Checked in Rust against the publisher's signature. */

@@ -142,6 +142,9 @@ pub struct HomeShareDto {
     pub saved_bytes: u64,
     /// The code survives a restart (sealed with the credential store); otherwise it is typed again.
     pub code_kept: bool,
+    /// Folders shared besides the downloads: their files are offered to the other computers (found by the link a
+    /// browser saved on them), and listed for them to copy.
+    pub folders: Vec<String>,
 }
 
 /// Settings > Network > Send links from your phone.
@@ -188,6 +191,40 @@ pub struct SetHomeShare {
     pub share: Option<bool>,
     pub use_copies: Option<bool>,
     pub computer: Option<String>,
+    /// Stop sharing this folder (exactly as `HomeShareDto::folders` gives it). A folder is added only through the
+    /// folder dialog (`choose_home_folder`): no command takes a path to share.
+    pub remove_folder: Option<String>,
+}
+
+/// The files another computer of this home shares (its chosen folders), as it listed them.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HomeFilesDto {
+    /// Names this list when files are copied from it.
+    pub token: u64,
+    pub computer: String,
+    pub files: Vec<HomeFileDto>,
+    /// It shares more files than it lists.
+    pub more: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HomeFileDto {
+    pub index: u32,
+    /// The shared folder's name, then the path inside it, with `/`.
+    pub path: String,
+    pub size: u64,
+    /// Unix seconds.
+    pub modified: i64,
+}
+
+/// Copy files from another computer's list (`HomeFilesDto`) into the download folder.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CopyHomeFiles {
+    pub token: u64,
+    pub files: Vec<u32>,
 }
 
 /// A computer of this home that answered.
@@ -864,6 +901,8 @@ pub struct ArchiveJobDto {
     pub error: Option<String>,
     /// `damaged` (a file did not match the archive: not kept), `network`, `write` (the disk or the folder).
     pub error_code: Option<String>,
+    /// Files copied from another computer of this home (its name), not taken out of an archive.
+    pub from_computer: Option<String>,
 }
 
 /// Where updates come from and what they are checked against (Phase 19, `manager/update.rs`). Every value is

@@ -32,6 +32,7 @@ import type {
   FileTarget,
   HomeComputer,
   HomeShare,
+  HomeFiles,
   PhoneLink,
   MultiNetwork,
   NetworkSettings,
@@ -191,6 +192,10 @@ export const api = {
   newHomeCode: () => call<HomeShare>("new_home_code"),
   joinHome: (code: string) => call<HomeShare>("join_home", { code }),
   leaveHome: () => call<HomeShare>("leave_home"),
+  /** The folder dialog (Rust opens it): null when it was closed. */
+  chooseHomeFolder: () => call<HomeShare | null>("choose_home_folder"),
+  listHomeFiles: () => call<HomeFiles[]>("list_home_files"),
+  copyHomeFiles: (token: number, files: number[]) => call<ArchiveJob>("copy_home_files", { request: { token, files } }),
   findHomeComputers: () => call<HomeComputer[]>("find_home_computers"),
   getPhoneLink: () => call<PhoneLink>("get_phone_link"),
   setPhoneLink: (request: SetPhoneLink) => call<PhoneLink>("set_phone_link", { request }),

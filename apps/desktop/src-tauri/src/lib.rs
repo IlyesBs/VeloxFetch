@@ -26,13 +26,13 @@ use download_manager::intelligence::{AnalysisDto, AnalyzeLink, CheckDuplicate, D
 use download_manager::profiles::{ProfileAction, ProfilesDto};
 use download_manager::relink::{NewLinkOutcome, UseNewLink};
 use download_manager::{
-    AddWatch, ApiError, ArchiveJobDto, ArchiveListingDto, BatchPreview, BatchRequest, BatchResult, ConfirmPending, DiagnosticsDto,
-    DownloadDetailDto, DownloadDto, DownloadManager, EditWatch, ExtractFromArchive, FileKind, FileTarget, HistoryDto, HomeComputerDto,
-    HomeShareDto, LeaveToBrowser, ListFilter, LogsDto, ManagerConfig, MediaAnalysisDto, MediaJobDto, MediaRequest, MetricsDto,
-    MultiNetworkDto, NetworkDto, NewDownload, PauseQueue, PeekArchive, PendingDto, PendingFolderQuery, PhoneLinkDto, PickedFolder,
-    PlaceDownload, PlaylistRequest, PreviewDto, QueueAction, QueueStateDto, QueuesDto, SaveQueue, Schedule, SetCredentials, SetFinishBy,
-    SetFolderNames, SetGameMode, SetHomeShare, SetMultiNetwork, SetNetwork, SetPhoneLink, SetPowerAction, SetQueueConfig, SetSmartThrottle,
-    SetSpeedLimit, SmartThrottleDto, SpeedLimitsDto, StorageDto, VideoToolsDto, WatchDto,
+    AddWatch, ApiError, ArchiveJobDto, ArchiveListingDto, BatchPreview, BatchRequest, BatchResult, ConfirmPending, CopyHomeFiles,
+    DiagnosticsDto, DownloadDetailDto, DownloadDto, DownloadManager, EditWatch, ExtractFromArchive, FileKind, FileTarget, HistoryDto,
+    HomeComputerDto, HomeFilesDto, HomeShareDto, LeaveToBrowser, ListFilter, LogsDto, ManagerConfig, MediaAnalysisDto, MediaJobDto,
+    MediaRequest, MetricsDto, MultiNetworkDto, NetworkDto, NewDownload, PauseQueue, PeekArchive, PendingDto, PendingFolderQuery,
+    PhoneLinkDto, PickedFolder, PlaceDownload, PlaylistRequest, PreviewDto, QueueAction, QueueStateDto, QueuesDto, SaveQueue, Schedule,
+    SetCredentials, SetFinishBy, SetFolderNames, SetGameMode, SetHomeShare, SetMultiNetwork, SetNetwork, SetPhoneLink, SetPowerAction,
+    SetQueueConfig, SetSmartThrottle, SetSpeedLimit, SmartThrottleDto, SpeedLimitsDto, StorageDto, VideoToolsDto, WatchDto,
 };
 use std::sync::Arc;
 use tauri::{Emitter, EventTarget, Manager, RunEvent, State, WebviewWindow};
@@ -178,6 +178,8 @@ command!(add_watch, AddWatch, (request: AddWatch) -> WatchDto, |m| m.add_watch(r
 command!(edit_watch, EditWatch, (request: EditWatch) -> WatchDto, |m| m.edit_watch(request));
 command!(remove_watch, RemoveWatch, (id: u64) -> (), |m| m.remove_watch(id));
 command!(check_watch, CheckWatch, (id: u64) -> WatchDto, |m| m.check_watch(id));
+command!(list_home_files, ListHomeFiles, () -> Vec<HomeFilesDto>, |m| m.list_home_files());
+command!(copy_home_files, CopyHomeFiles, (request: CopyHomeFiles) -> ArchiveJobDto, |m| m.copy_home_files(request));
 
 /// What the UI's own title bar may ask of the window it is drawn in. Never another window: the action is
 /// applied to the calling window, and only the main window may call it (`authz.rs`).
@@ -628,6 +630,16 @@ async fn choose_kind_folder(window: WebviewWindow, state: State<'_, AppState>, k
     let Some(path) = choose_folder(&window, "Choose the folder for this kind of file").await else { return Ok(None) };
     let pick = state.manager.register_pick(&path).map_err(ApiError::from)?;
     state.manager.remember_picked_folder(kind, pick.token).await.map(Some).map_err(ApiError::from)
+}
+
+/// Settings > Network > Download once for the whole house > "Share a folder...": pick a folder whose files the other
+/// computers of the home may get. Only from this dialog: no command takes a path to share.
+#[tauri::command]
+async fn choose_home_folder(window: WebviewWindow, state: State<'_, AppState>) -> Result<Option<HomeShareDto>, ApiError> {
+    guard(&window, Command::ChooseHomeFolder)?;
+    let Some(path) = choose_folder(&window, "Choose a folder to share with your other computers").await else { return Ok(None) };
+    let pick = state.manager.register_pick(&path).map_err(ApiError::from)?;
+    state.manager.add_home_folder(pick.token).await.map(Some).map_err(ApiError::from)
 }
 
 /// Where state and downloads live. `VELOX_DATA_DIR` / `VELOX_DOWNLOAD_ROOT` are honoured in debug
@@ -1439,6 +1451,9 @@ pub fn run() {
             edit_watch,
             remove_watch,
             check_watch,
+            choose_home_folder,
+            list_home_files,
+            copy_home_files,
             window_control,
             preview_batch,
             add_batch,

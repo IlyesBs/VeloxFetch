@@ -15,8 +15,11 @@
 //!   joins). Then they are compared with the internet's file at several places picked at random
 //!   (`downloader_core`'s `copy_from_computer`): a copy that differs anywhere looked at is thrown away and the file
 //!   comes from the internet. A checksum given by the user or the publisher is checked as always.
-//! * What is shared: finished downloads only, still in their place, at the size they were downloaded at, inside the
-//!   download folders. Never a list: a computer only gets a file whose link it already has.
+//! * What is shared: finished downloads, still in their place, at the size they were downloaded at, inside the
+//!   download folders; and the files of the folders the user chose to share (`home_files.rs`): one a browser or
+//!   another app saved is found by the link the browser wrote on it, and compared with the internet's file the same
+//!   way. A computer only gets a file whose link it already has, except from those chosen folders, whose list the
+//!   other computers of the home can see (and copy from) when the user asks.
 //! * The home network is trusted for privacy like a shared printer: the transfer itself is not encrypted.
 
 use std::collections::{HashMap, VecDeque};
@@ -154,6 +157,12 @@ fn wanted(key: &[u8; 32], url: &str, size: u64, version: &str) -> String {
     sign(key, &["file", url, &size.to_string(), version])
 }
 
+/// The same question without the version: a file a browser saved knows its link and size, never the server's version
+/// (the copy is compared with the internet's file all the same).
+pub(super) fn wanted_any(key: &[u8; 32], url: &str, size: u64) -> String {
+    sign(key, &["file-any", url, &size.to_string()])
+}
+
 /// A finished download's version, as the engine compares it (a strong `ETag`, else `Last-Modified`).
 fn version_of(rec: &DownloadRecord) -> Option<String> {
     rec.etag.clone().filter(|e| !e.starts_with("W/")).or_else(|| rec.last_modified.clone())
@@ -186,6 +195,12 @@ struct Packet {
     k: String,
     #[serde(default)]
     s: bool,
+    /// The file without its version ([`wanted_any`]), by the link asked for and by where it led. Older versions of the
+    /// app send neither (and sign without them).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    x: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    y: String,
     /// The signature of everything above.
     m: String,
 }
@@ -193,7 +208,11 @@ struct Packet {
 impl Packet {
     fn signature(&self, key: &[u8; 32]) -> String {
         let (v, ts, p, s) = (self.v.to_string(), self.ts.to_string(), self.p.to_string(), u8::from(self.s).to_string());
-        sign(key, &[&self.t, &v, &self.h, &self.n, &self.i, &ts, &self.w, &self.c, &p, &self.k, &s])
+        let mut parts = vec![&*self.t, &v, &self.h, &self.n, &self.i, &ts, &self.w, &self.c, &p, &self.k, &s];
+        if !self.x.is_empty() || !self.y.is_empty() {
+            parts.extend([&*self.x, &*self.y]);
+        }
+        sign(key, &parts)
     }
 
     fn signed(mut self, key: &[u8; 32]) -> Vec<u8> {
@@ -211,14 +230,18 @@ impl Packet {
 pub(super) struct HomeState {
     share: bool,
     use_copies: bool,
-    code: Option<String>,
+    pub(super) code: Option<String>,
     name: String,
     saved: u64,
     /// Answering the others while sharing is on (stopped by its token).
     serving: Option<(CancellationToken, Arc<Shared>)>,
     port_busy: bool,
     /// This run of the app: its own questions (heard back through the broadcast) are never answered.
-    me: String,
+    pub(super) me: String,
+    /// The folders shared besides the downloads (`home_files.rs`).
+    pub(super) folders: Vec<PathBuf>,
+    /// The file lists of the other computers last read, for copying from them (`home_files.rs`).
+    pub(super) browse: home_files::Browsing,
 }
 
 impl HomeState {
@@ -240,6 +263,8 @@ impl HomeState {
             serving: None,
             port_busy: false,
             me: hex(&random::<8>()),
+            folders: home_files::load_folders(store),
+            browse: Default::default(),
         }
     }
 }
@@ -268,9 +293,9 @@ pub(super) fn valid_name(n: &str) -> Result<(), ManagerError> {
 }
 
 /// What the responder shares with its tasks.
-struct Shared {
+pub(super) struct Shared {
     me: String,
-    key: [u8; 32],
+    pub(super) key: [u8; 32],
     hid: String,
     name: String,
     port: std::sync::atomic::AtomicU16,
@@ -280,16 +305,23 @@ struct Shared {
     rate: Mutex<(i64, u32)>,
     connections: AtomicUsize,
     index: Mutex<Option<(Instant, HashMap<String, i64>)>>,
+    /// The shared folders, and what is in them (`home_files.rs`).
+    pub(super) folders: Vec<PathBuf>,
+    pub(super) folder_index: Mutex<Option<(Instant, Arc<home_files::FolderIndex>)>>,
+    /// File lists given to a computer: what it may copy, for a while.
+    pub(super) lists: Mutex<HashMap<String, home_files::ListTicket>>,
 }
 
 /// One file, for one computer, for a while.
 #[derive(Clone)]
-struct Ticket {
-    path: PathBuf,
-    size: u64,
-    version: String,
-    ip: IpAddr,
-    until: Instant,
+pub(super) struct Ticket {
+    pub(super) path: PathBuf,
+    pub(super) size: u64,
+    /// What `If-Range` must say; empty for a file of a shared folder (its version is not known: the copy is compared
+    /// with the internet's file instead).
+    pub(super) version: String,
+    pub(super) ip: IpAddr,
+    pub(super) until: Instant,
 }
 
 impl DownloadManager {
@@ -305,6 +337,7 @@ impl DownloadManager {
             port_busy: h.port_busy,
             saved_bytes: h.saved,
             code_kept: self.inner.sealer.is_some(),
+            folders: h.folders.iter().map(|f| f.display().to_string()).collect(),
         }
     }
 
@@ -326,6 +359,16 @@ impl DownloadManager {
             if let Some(n) = req.computer {
                 h.name = n.trim().to_string();
             }
+            if let Some(f) = &req.remove_folder {
+                let before = h.folders.len();
+                h.folders.retain(|x| x.display().to_string() != *f);
+                if h.folders.len() == before {
+                    return Err(ManagerError::invalid("this folder is not shared"));
+                }
+            }
+        }
+        if req.remove_folder.is_some() {
+            self.save_home_folders().await?;
         }
         self.save_home().await?;
         self.restart_home().await;
@@ -434,6 +477,9 @@ impl DownloadManager {
             rate: Mutex::default(),
             connections: AtomicUsize::new(0),
             index: Mutex::new(None),
+            folders: self.inner.home.lock().unwrap().folders.clone(),
+            folder_index: Mutex::new(None),
+            lists: Mutex::default(),
         });
         let mut udp = None;
         for _ in 0..20 {
@@ -495,6 +541,8 @@ impl DownloadManager {
             i: me.to_string(),
             ts: finish_by::now_secs(),
             w: wanted(&key, &q.url, q.size, &q.validator),
+            x: wanted_any(&key, &q.url, q.size),
+            y: q.final_url.as_deref().map(|f| wanted_any(&key, f, q.size)).unwrap_or_default(),
             ..Packet::default()
         };
         let nonce = packet.n.clone();
@@ -511,17 +559,7 @@ impl DownloadManager {
             }
             // Where the answer came from, never an address written in it.
             let Ok(url) = Url::parse(&format!("http://{}/f/{}", SocketAddr::new(from.ip(), a.p), a.k)) else { continue };
-            let cfg = ClientConfig {
-                no_proxy: true,
-                proxy: None,
-                proxy_auth: None,
-                cookies: false,
-                headers: Vec::new(),
-                basic_auth: None,
-                connect_timeout: Duration::from_secs(3),
-                ..ClientConfig::default()
-            };
-            let Ok(client) = http_client::HttpClient::new(&cfg) else { return None };
+            let Ok(client) = home_client() else { return None };
             tracing::info!(computer = %a.c.trim(), "home network: another computer has this file");
             return Some(LocalSource { url, client, computer: a.c.trim().to_string() });
         }
@@ -529,7 +567,7 @@ impl DownloadManager {
     }
 
     /// A socket that sent `packet` to every computer of the home network (or to the test's own addresses).
-    async fn ask_socket(&self, packet: &[u8]) -> std::io::Result<UdpSocket> {
+    pub(super) async fn ask_socket(&self, packet: &[u8]) -> std::io::Result<UdpSocket> {
         let sock = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).await?;
         sock.set_broadcast(true)?;
         let port = self.inner.cfg.home_port;
@@ -626,7 +664,11 @@ async fn answer(shared: &Arc<Shared>, buf: &[u8], from: IpAddr) -> Option<Vec<u8
         return None;
     }
     let q = Packet::read(buf, &shared.key, &shared.hid)?;
-    if !matches!(q.t.as_str(), "q" | "p") || q.i == shared.me || q.n.len() != 32 || (finish_by::now_secs() - q.ts).abs() > CLOCK_SKEW_SECS {
+    if !matches!(q.t.as_str(), "q" | "p" | "l")
+        || q.i == shared.me
+        || q.n.len() != 32
+        || (finish_by::now_secs() - q.ts).abs() > CLOCK_SKEW_SECS
+    {
         return None;
     }
     {
@@ -650,9 +692,17 @@ async fn answer(shared: &Arc<Shared>, buf: &[u8], from: IpAddr) -> Option<Vec<u8
     }
     let mut a = Packet { t: "a".into(), v: 1, h: shared.hid.clone(), n: q.n.clone(), c: shared.name.clone(), s: true, ..Packet::default() };
     if q.t == "q" {
-        let ticket = offer(shared, &q.w, from).await?;
+        let ticket = match offer(shared, &q.w, from).await {
+            Some(t) => t,
+            None => home_files::offer_from_folders(shared, &[&q.x, &q.y], from).await?,
+        };
         a.p = shared.port.load(Ordering::Relaxed);
         a.k = ticket;
+    }
+    if q.t == "l" {
+        // The list of the shared folders, asked for by the user of the other computer.
+        a.k = home_files::list_ticket(shared, from).await?;
+        a.p = shared.port.load(Ordering::Relaxed);
     }
     Some(a.signed(&shared.key))
 }
@@ -692,15 +742,62 @@ async fn offer(shared: &Arc<Shared>, want: &str, ip: IpAddr) -> Option<String> {
     if !meta.is_file() || meta.len() != size {
         return None;
     }
+    tracing::info!("home network: offering a finished download to another computer");
+    give_ticket(shared, Ticket { path: rec.destination, size, version, ip, until: Instant::now() + TICKET_LIFE })
+}
+
+/// "Show me your files": the signed question, and what its answers must carry (key, household, its number).
+pub(super) fn list_question(code: &str, me: &str) -> ([u8; 32], String, Vec<u8>, String) {
+    let key = key_of(code);
+    let hid = household(&key);
+    let packet = Packet {
+        t: "l".into(),
+        v: 1,
+        h: hid.clone(),
+        n: hex(&random::<16>()),
+        i: me.to_string(),
+        ts: finish_by::now_secs(),
+        ..Packet::default()
+    };
+    let nonce = packet.n.clone();
+    (key, hid.clone(), packet.signed(&key), nonce)
+}
+
+/// An answer to that question: the port of the computer's transfers, the list ticket, its name.
+pub(super) fn read_list_answer(buf: &[u8], key: &[u8; 32], hid: &str, nonce: &str) -> Option<(u16, String, String)> {
+    let a = Packet::read(buf, key, hid).filter(|a| a.t == "a" && same(&a.n, nonce))?;
+    if a.p == 0 || a.k.len() != 32 || !a.k.bytes().all(|b| b.is_ascii_hexdigit()) || valid_name(&a.c).is_err() {
+        return None;
+    }
+    Some((a.p, a.k, a.c.trim().to_string()))
+}
+
+/// A new ticket for one file, unless too many are out.
+pub(super) fn give_ticket(shared: &Shared, t: Ticket) -> Option<String> {
     let ticket = hex(&random::<16>());
     let mut tickets = shared.tickets.lock().unwrap();
     tickets.retain(|_, t| t.until > Instant::now());
     if tickets.len() >= MAX_TICKETS {
         return None;
     }
-    tickets.insert(ticket.clone(), Ticket { path: rec.destination, size, version, ip, until: Instant::now() + TICKET_LIFE });
-    tracing::info!("home network: offering a finished download to another computer");
+    tickets.insert(ticket.clone(), t);
     Some(ticket)
+}
+
+/// The client that talks to the other computers: no proxy, no cookies, no passwords (nothing of the internet's
+/// requests goes there), and quick to give up on a computer that does not answer.
+pub(super) fn home_client() -> Result<http_client::HttpClient, http_client::HttpError> {
+    let cfg = ClientConfig {
+        no_proxy: true,
+        proxy: None,
+        proxy_auth: None,
+        cookies: false,
+        headers: Vec::new(),
+        basic_auth: None,
+        connect_timeout: Duration::from_secs(3),
+        ..ClientConfig::default()
+    };
+    http_client::HttpClient::new(&cfg)
 }
 
 /// The transfers: ranged `GET /f/<ticket>` requests, one per connection.
@@ -737,9 +834,21 @@ async fn serve_files(listener: TcpListener, shared: Arc<Shared>, stop: Cancellat
 /// A transfer request, read: the ticket, the range asked for (`None`: all of it), and the version it must be.
 #[derive(Debug, PartialEq)]
 pub(super) struct Request {
+    pub what: What,
     pub ticket: String,
     pub range: Option<(u64, Option<u64>)>,
     pub if_range: Option<String>,
+}
+
+/// What a request is for.
+#[derive(Debug, PartialEq, Clone, Copy)]
+pub(super) enum What {
+    /// `/f/<ticket>`: the one file of a ticket.
+    File,
+    /// `/l/<ticket>`: the list of the shared folders given with a list ticket.
+    List,
+    /// `/g/<ticket>/<n>`: file `n` of that list.
+    Listed(u32),
 }
 
 /// The request's head, if it is a transfer request at all.
@@ -750,7 +859,17 @@ pub(super) fn parse_request(head: &str) -> Option<Request> {
     if method != "GET" {
         return None;
     }
-    let ticket = path.strip_prefix("/f/")?.to_string();
+    let (what, ticket) = if let Some(t) = path.strip_prefix("/f/") {
+        (What::File, t.to_string())
+    } else if let Some(t) = path.strip_prefix("/l/") {
+        (What::List, t.to_string())
+    } else {
+        let (t, n) = path.strip_prefix("/g/")?.split_once('/')?;
+        if n.is_empty() || n.len() > 6 || !n.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        (What::Listed(n.parse().ok()?), t.to_string())
+    };
     if ticket.len() != 32 || !ticket.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }
@@ -769,7 +888,7 @@ pub(super) fn parse_request(head: &str) -> Option<Request> {
             _ => {}
         }
     }
-    Some(Request { ticket, range, if_range })
+    Some(Request { what, ticket, range, if_range })
 }
 
 async fn serve_one(mut stream: TcpStream, from: IpAddr, shared: &Shared) {
@@ -791,22 +910,45 @@ async fn serve_one(mut stream: TcpStream, from: IpAddr, shared: &Shared) {
         let _ = stream.write_all(reply("400 Bad Request").as_bytes()).await;
         return;
     };
-    let ticket = {
-        let mut tickets = shared.tickets.lock().unwrap();
-        match tickets.get_mut(&req.ticket) {
-            // For the computer it was given to only.
-            Some(t) if t.ip == from && t.until > Instant::now() => {
-                t.until = Instant::now() + TICKET_LIFE;
-                Some(t.clone())
+    let ticket = match req.what {
+        What::File => {
+            let mut tickets = shared.tickets.lock().unwrap();
+            match tickets.get_mut(&req.ticket) {
+                // For the computer it was given to only.
+                Some(t) if t.ip == from && t.until > Instant::now() => {
+                    t.until = Instant::now() + TICKET_LIFE;
+                    Some(t.clone())
+                }
+                _ => None,
             }
-            _ => None,
         }
+        What::List => {
+            let body = home_files::list_body(shared, &req.ticket, from);
+            let head = match &body {
+                Some(b) => {
+                    format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", b.len())
+                }
+                None => reply("404 Not Found"),
+            };
+            if stream.write_all(head.as_bytes()).await.is_ok() {
+                if let Some(b) = body {
+                    let _ = stream.write_all(&b).await;
+                }
+            }
+            let _ = stream.shutdown().await;
+            return;
+        }
+        What::Listed(n) => home_files::listed_file(shared, &req.ticket, n, from).await,
     };
     let Some(t) = ticket else {
         let _ = stream.write_all(reply("404 Not Found").as_bytes()).await;
         return;
     };
-    if req.if_range.as_deref().is_some_and(|v| v != t.version) {
+    if t.size == 0 {
+        let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await;
+        return;
+    }
+    if !t.version.is_empty() && req.if_range.as_deref().is_some_and(|v| v != t.version) {
         let _ = stream.write_all(reply("412 Precondition Failed").as_bytes()).await;
         return;
     }
@@ -906,10 +1048,40 @@ mod tests {
     }
 
     #[test]
+    fn a_question_without_the_version_is_signed_and_older_apps_still_understand_each_other() {
+        let k = key_of(&new_code());
+        let hid = household(&k);
+        let any = wanted_any(&k, "https://x/a.iso", 100);
+        assert_ne!(any, wanted_any(&k, "https://x/a.iso", 101));
+        assert_ne!(any, wanted(&k, "https://x/a.iso", 100, ""));
+        // An older app's question (no x / y): read as before.
+        let old = Packet { t: "q".into(), v: 1, h: hid.clone(), n: "n".repeat(32), w: "w".into(), ..Packet::default() };
+        let bytes = old.clone().signed(&k);
+        assert!(!String::from_utf8_lossy(&bytes).contains("\"x\""), "nothing new on the wire for an older app");
+        assert!(Packet::read(&bytes, &k, &hid).is_some());
+        // A new question: x and y are signed too.
+        let new = Packet { x: any.clone(), ..old };
+        let bytes = new.signed(&k);
+        let read = Packet::read(&bytes, &k, &hid).unwrap();
+        assert_eq!(read.x, any);
+        let tampered = String::from_utf8(bytes).unwrap().replace(&any, &"0".repeat(any.len()));
+        assert!(Packet::read(tampered.as_bytes(), &k, &hid).is_none());
+    }
+
+    #[test]
     fn transfer_requests_are_read_strictly() {
         let t = "0123456789abcdef0123456789abcdef";
         let r = parse_request(&format!("GET /f/{t} HTTP/1.1\r\nHost: x\r\nRange: bytes=10-99\r\nIf-Range: \"e\"\r\n\r\n")).unwrap();
-        assert_eq!(r, Request { ticket: t.into(), range: Some((10, Some(99))), if_range: Some("\"e\"".into()) });
+        assert_eq!(r, Request { what: What::File, ticket: t.into(), range: Some((10, Some(99))), if_range: Some("\"e\"".into()) });
+        // The list of the shared folders, and one file of it.
+        assert_eq!(parse_request(&format!("GET /l/{t} HTTP/1.1\r\n\r\n")).unwrap().what, What::List);
+        assert_eq!(parse_request(&format!("GET /g/{t}/42 HTTP/1.1\r\n\r\n")).unwrap().what, What::Listed(42));
+        assert!(parse_request(&format!("GET /g/{t}/ HTTP/1.1\r\n\r\n")).is_none());
+        assert!(parse_request(&format!("GET /g/{t}/-1 HTTP/1.1\r\n\r\n")).is_none());
+        assert!(parse_request(&format!("GET /g/{t}/1234567 HTTP/1.1\r\n\r\n")).is_none());
+        assert!(parse_request(&format!("GET /g/{t}/../x HTTP/1.1\r\n\r\n")).is_none());
+        assert!(parse_request(&format!("GET /g/{t} HTTP/1.1\r\n\r\n")).is_none());
+        assert!(parse_request(&format!("GET /x/{t} HTTP/1.1\r\n\r\n")).is_none());
         assert_eq!(parse_request(&format!("GET /f/{t} HTTP/1.1\r\nrange: bytes=5-\r\n\r\n")).unwrap().range, Some((5, None)));
         assert_eq!(parse_request(&format!("GET /f/{t} HTTP/1.1\r\n\r\n")).unwrap().range, None);
         assert!(parse_request(&format!("POST /f/{t} HTTP/1.1\r\n\r\n")).is_none());

@@ -38,3 +38,7 @@ update-verify = { path = "../../crates/update-verify" }
 ed25519-dalek = { version = "3", default-features = false, features = ["fast", "zeroize"] }
 # Packs stand-in programs as the installer carries them (xz), to test unpacking them offline.
 lzma-rust2 = { version = "0.24", default-features = false, features = ["std", "xz", "encoder"] }
+
+# Shared folders: writes the link a browser keeps on a downloaded file (an extended attribute), as Chrome does.
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+libc = "0.2"

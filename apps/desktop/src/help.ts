@@ -23,6 +23,7 @@ export const TOPICS: HelpTopic[] = [
   { id: "finish", icon: "clock" },
   { id: "archive", icon: "archive" },
   { id: "home", icon: "network", section: "set-network" },
+  { id: "homefiles", icon: "folder", section: "set-network" },
   { id: "phone", icon: "phone", section: "set-network" },
   { id: "watch", icon: "eye" },
   { id: "failed", icon: "retry" },
@@ -54,6 +55,8 @@ const NAMES: Record<string, Key> = {
   lookInside: "arc.menu",
   homeTitle: "home.title",
   phoneTitle: "phone.title",
+  addFolder: "homef.add",
+  browse: "homef.browse",
   watched: "nav.watched",
 };
 

@@ -508,6 +508,8 @@ pub struct LocalQuery {
     pub size: u64,
     /// The server's strong `ETag`, else its `Last-Modified`.
     pub validator: String,
+    /// Where the link led, when it redirected: a file a browser saved knows it by this address.
+    pub final_url: Option<String>,
 }
 
 /// A computer at home that has the file: where to fetch it (ranged requests, like a server), with a client of its
@@ -1340,7 +1342,7 @@ impl Downloader {
             let found = tokio::select! {
                 biased;
                 _ = cancel.cancelled() => None,
-                f = find(LocalQuery { url: url.to_string(), size, validator }) => f,
+                f = find(LocalQuery { url: url.to_string(), size, validator, final_url: Some(info.final_url.clone()).filter(|f| f != url.as_str()) }) => f,
             };
             if cancel.is_cancelled() {
                 return Err(self.on_stop(&control, &mut rec).await);

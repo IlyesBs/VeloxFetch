@@ -17,10 +17,10 @@ const Row = memo(function Row({ job }: { job: ArchiveJob }) {
   const running = job.status === "running";
   const target = { kind: "archive" as const, id: job.id };
   return (
-    <article className="card rise p-4" data-testid={`archive-job-${job.id}`} data-status={job.status}>
+    <article className="card rise p-4" data-testid={`archive-job-${job.id}`} data-status={job.status} data-from-computer={job.fromComputer ? "true" : undefined}>
       <div className="flex items-start gap-3">
         <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent">
-          <Icon name="archive" size={19} />
+          <Icon name={job.fromComputer ? "network" : "archive"} size={19} />
         </div>
         <div className="min-w-0 flex-1">
           <p className="truncate text-[14px] font-semibold" title={job.archive}>

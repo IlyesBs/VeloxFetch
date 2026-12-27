@@ -111,7 +111,9 @@ test("sharing at home listens only when the user turns it on, and answers only a
   assert.match(answer, /CLOCK_SKEW_SECS/);
   assert.match(answer, /seen\.contains\(&q\.n\)/);
   assert.match(answer, /MAX_QUESTIONS_PER_SEC/);
-  assert.match(answer, /matches!\(q\.t\.as_str\(\), "q" \| "p"\)/, "a question for one file, or who is there: no list of files");
+  // A question for one file, who is there, or (the owner's choice, 2026-12-27) the list of the folders the user chose to
+  // share; never a list of the downloads.
+  assert.match(answer, /matches!\(q\.t\.as_str\(\), "q" \| "p" \| "l"\)/);
   // A transfer: GET only, a bounded request, a ticket for one file, for the computer it was given to, for a while.
   assert.match(home, /if method != "GET" \{\s*return None;/);
   assert.match(home, /const HEAD_LIMIT: usize = /);
@@ -125,6 +127,40 @@ test("sharing at home listens only when the user turns it on, and answers only a
   const engine = withoutTestModules(read("crates", "downloader-core", "src", "engine.rs"));
   assert.match(engine, /let samples = self\.compare_with_internet\(url, info, part, total, extras, cancel\)\.await\?;/);
   assert.match(engine, /fastrand::u64\(0\.\.=total - len\)/);
+});
+
+// Shared folders (part of sharing at home, the owner's choice): the folders the user picked, shared only while sharing is
+// on, listed and copied only by a computer of the home that asked, for a while; never a hidden file or a link.
+test("shared folders are only the ones picked in the folder dialog, without hidden files or links, for the computer that asked", () => {
+  const files = withoutTestModules(read("crates", "download-manager", "src", "manager", "home_files.rs"));
+  const home = withoutTestModules(read("crates", "download-manager", "src", "manager", "home.rs"));
+  // No socket of its own: it answers through sharing at home (on only when the user turns it on).
+  assert.ok(!/(UdpSocket|TcpListener|TcpStream)::(bind|connect)/.test(files));
+  // A folder comes only from the folder dialog's token (no command takes a path), never the home folder or above it.
+  assert.match(files, /let folder = self\.pick_path\(token\)\?;/);
+  assert.match(files, /if home\.is_some_and\(\|h\| h\.starts_with\(folder\)\)/);
+  assert.match(files, /pub const MAX_FOLDERS: usize = \d+;/);
+  const tauri = read("apps", "desktop", "src-tauri", "src", "lib.rs");
+  assert.match(tauri, /let Some\(path\) = choose_folder\(&window, "Choose a folder to share with your other computers"\)\.await else/);
+  // Never shared: hidden names, links of any kind (the entry's own type), files still being written.
+  assert.match(files, /if name\.starts_with\('\.'\) \{\s*return true;/);
+  assert.match(files, /if ft\.is_symlink\(\) \{\s*continue;/);
+  assert.match(files, /if !ft\.is_file\(\) \|\| unfinished\(&name\) \{/);
+  assert.match(files, /libc::lgetxattr/, "the link a browser wrote on the file itself, never on what a link points to");
+  // Bounded.
+  assert.match(files, /const MAX_SHARED_FILES: usize = /);
+  assert.match(files, /const MAX_LISTED: usize = /);
+  assert.match(files, /const MAX_LISTS: usize = /);
+  // A list, and each file of it, for the computer it was given to only, while it lasts; a file still as it was listed.
+  assert.match(files, /lists\.get_mut\(ticket\)\.filter\(\|l\| l\.ip == ip && l\.until > Instant::now\(\)\)/);
+  assert.match(files, /meta\.is_file\(\) && meta\.len\(\) == f\.size/);
+  // A file found by its link has no known version: it is served without one and compared with the internet's file
+  // like any copy (home.rs: the version is checked only when there is one).
+  assert.match(home, /if !t\.version\.is_empty\(\) && req\.if_range\.as_deref\(\)\.is_some_and\(\|v\| v != t\.version\)/);
+  // Copies from another computer: names made safe, inside the job's folder in the download folder, exactly the listed size.
+  assert.match(files, /zipdir::safe_parts\(&f\.path\)/);
+  assert.match(files, /path_safety::ensure_within\(base, &target\)/);
+  assert.match(files, /if got != size \{/);
 });
 
 // "Send links from your phone" (Settings > Network): a page on the home network by its nature (the phone opens it), so it

@@ -122,6 +122,9 @@ pub enum Command {
     EditWatch,
     RemoveWatch,
     CheckWatch,
+    ChooseHomeFolder,
+    ListHomeFiles,
+    CopyHomeFiles,
     WindowControl,
     GetQueues,
     SaveQueue,
@@ -139,7 +142,7 @@ pub enum Command {
 
 impl Command {
     #[cfg(test)]
-    pub const ALL: [Command; 119] = [
+    pub const ALL: [Command; 122] = [
         Command::CreateDownload,
         Command::StartDownload,
         Command::PauseDownload,
@@ -246,6 +249,9 @@ impl Command {
         Command::EditWatch,
         Command::RemoveWatch,
         Command::CheckWatch,
+        Command::ChooseHomeFolder,
+        Command::ListHomeFiles,
+        Command::CopyHomeFiles,
         Command::WindowControl,
         Command::GetQueues,
         Command::SaveQueue,
@@ -370,6 +376,9 @@ impl Command {
             Command::EditWatch => "edit_watch",
             Command::RemoveWatch => "remove_watch",
             Command::CheckWatch => "check_watch",
+            Command::ChooseHomeFolder => "choose_home_folder",
+            Command::ListHomeFiles => "list_home_files",
+            Command::CopyHomeFiles => "copy_home_files",
             Command::WindowControl => "window_control",
             Command::GetQueues => "get_queues",
             Command::SaveQueue => "save_queue",
@@ -575,6 +584,9 @@ mod tests {
             Command::EditWatch,
             Command::RemoveWatch,
             Command::CheckWatch,
+            Command::ChooseHomeFolder,
+            Command::ListHomeFiles,
+            Command::CopyHomeFiles,
             Command::WindowControl,
             Command::GetUpdateStatus,
             Command::CheckForUpdates,
@@ -611,9 +623,17 @@ mod tests {
         .map(|c| c.name())
         .collect();
         assert_eq!(granted, expected);
-        for cmd in
-            [CreateDownload, DeleteDownload, ListDownloads, CancelDownload, SetDesktopOptions, ChooseDownloadFolder, ChooseKindFolder]
-        {
+        for cmd in [
+            CreateDownload,
+            DeleteDownload,
+            ListDownloads,
+            CancelDownload,
+            SetDesktopOptions,
+            ChooseDownloadFolder,
+            ChooseKindFolder,
+            ChooseHomeFolder,
+            CopyHomeFiles,
+        ] {
             assert!(!allowed(PROMPT, cmd), "{cmd:?}");
         }
         assert!(may_receive_events(PROMPT));
