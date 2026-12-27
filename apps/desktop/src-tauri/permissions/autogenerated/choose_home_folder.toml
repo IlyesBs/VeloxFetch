@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-choose-home-folder"
+description = "Enables the choose_home_folder command without any pre-configured scope."
+commands.allow = ["choose_home_folder"]
+
+[[permission]]
+identifier = "deny-choose-home-folder"
+description = "Denies the choose_home_folder command without any pre-configured scope."
+commands.deny = ["choose_home_folder"]

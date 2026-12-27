@@ -125,6 +125,11 @@ home-network speed. Pieces of the copy are compared with the internet's file bef
 never gets in. It's off until you turn it on, only computers with your code are answered, and only on your home
 network.
 
+You can also share folders, such as your browser's download folder, with **Share a folder…**. A file your browser
+saved there is used when another computer downloads the same link, and it's checked against the internet's file the
+same way. **Files on my other computers** lists what your other computers share so you can copy files from them, even
+ones that never came from the internet. Hidden files and links inside a shared folder are never shared.
+
 ### Send links from your phone
 Found a download on your phone? Turn on **Settings > Network > Send links from your phone** and scan the QR code with
 the phone's camera. A small page opens on the phone: paste one link or several, tap Send, and they download on your

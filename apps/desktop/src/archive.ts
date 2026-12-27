@@ -57,6 +57,7 @@ export function jobLine(j: ArchiveJob): { key: Key; vars?: Record<string, string
     case "cancelled":
       return { key: "arc.jobCancelled", vars: { n: j.filesDone } };
     case "failed":
+      if (j.fromComputer && j.errorCode !== "write") return { key: j.errorCode === "damaged" ? "home.errChanged" : "home.errNetwork", vars: { n: j.filesDone } };
       return j.errorCode === "damaged"
         ? { key: "arc.errDamaged", vars: { n: j.filesDone } }
         : j.errorCode === "write"

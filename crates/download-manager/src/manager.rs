@@ -27,6 +27,7 @@ pub(crate) use recovery::{DELAYS as RECOVERY_DELAYS, MAX_TRIES as RECOVERY_MAX_T
 mod archive;
 mod finish_by;
 mod home;
+mod home_files;
 pub use home::HOME_PORT;
 mod leave;
 mod phone;

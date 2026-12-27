@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-copy-home-files"
+description = "Enables the copy_home_files command without any pre-configured scope."
+commands.allow = ["copy_home_files"]
+
+[[permission]]
+identifier = "deny-copy-home-files"
+description = "Denies the copy_home_files command without any pre-configured scope."
+commands.deny = ["copy_home_files"]

@@ -25,11 +25,11 @@ const MAX_LISTINGS: usize = 8;
 /// Files fetched in one job.
 const MAX_CHOSEN: usize = 10_000;
 /// Finished jobs kept in the list.
-const MAX_JOBS: usize = 50;
+pub(super) const MAX_JOBS: usize = 50;
 /// A file's bytes are asked again this many times after a network error, from its start.
 const TRIES: u32 = 3;
 /// Progress is told this often.
-const TELL_EVERY: Duration = Duration::from_millis(250);
+pub(super) const TELL_EVERY: Duration = Duration::from_millis(250);
 
 struct Listing {
     url: Url,
@@ -38,19 +38,19 @@ struct Listing {
     entries: Vec<Entry>,
 }
 
-struct Job {
-    dto: ArchiveJobDto,
-    cancel: CancellationToken,
+pub(super) struct Job {
+    pub(super) dto: ArchiveJobDto,
+    pub(super) cancel: CancellationToken,
     /// The saved files, in order.
-    saved: Vec<PathBuf>,
+    pub(super) saved: Vec<PathBuf>,
 }
 
 #[derive(Default)]
 pub(super) struct ArchiveState {
     listings: BTreeMap<u64, Listing>,
     next_listing: u64,
-    jobs: BTreeMap<u64, Job>,
-    next_job: u64,
+    pub(super) jobs: BTreeMap<u64, Job>,
+    pub(super) next_job: u64,
 }
 
 fn zip_error(e: ZipError) -> ManagerError {
@@ -64,14 +64,14 @@ fn zip_error(e: ZipError) -> ManagerError {
 
 /// Why a file could not be taken out: a short stable code (the UI says it in the user's language), the details, and
 /// whether asking again may help.
-type Failure = (&'static str, String, bool);
+pub(super) type Failure = (&'static str, String, bool);
 
 fn http_error(e: http_client::HttpError) -> ManagerError {
     ManagerError::invalid(format!("the server did not answer: {e}"))
 }
 
 /// The archive's name without `.zip`, as a folder name (`archive` when nothing is left).
-fn folder_name(archive: &str) -> String {
+pub(super) fn folder_name(archive: &str) -> String {
     let stem = archive.strip_suffix(".zip").or_else(|| archive.strip_suffix(".ZIP")).unwrap_or(archive);
     let clean = path_safety::sanitize_filename(stem);
     if stem.trim().is_empty() || clean.is_empty() || path_safety::check_component(&clean).is_err() {
@@ -82,7 +82,7 @@ fn folder_name(archive: &str) -> String {
 }
 
 /// `dir/name`, or `dir/name (1).ext`, `(2)`...: the first that is not there (as a file, a folder or a `.part`).
-fn free_path(dir: &Path, name: &str) -> PathBuf {
+pub(super) fn free_path(dir: &Path, name: &str) -> PathBuf {
     let (stem, ext) = match name.rsplit_once('.') {
         Some((s, e)) if !s.is_empty() => (s.to_string(), format!(".{e}")),
         _ => (name.to_string(), String::new()),
@@ -150,7 +150,7 @@ impl Sink {
 }
 
 impl DownloadManager {
-    fn archives(&self) -> std::sync::MutexGuard<'_, ArchiveState> {
+    pub(super) fn archives(&self) -> std::sync::MutexGuard<'_, ArchiveState> {
         self.inner.archives.lock().unwrap_or_else(|p| p.into_inner())
     }
 
@@ -299,6 +299,7 @@ impl DownloadManager {
                 files: Vec::new(),
                 error: None,
                 error_code: None,
+                from_computer: None,
             };
             a.jobs.insert(id, Job { dto: dto.clone(), cancel: cancel.clone(), saved: Vec::new() });
             // Forget the oldest finished jobs.

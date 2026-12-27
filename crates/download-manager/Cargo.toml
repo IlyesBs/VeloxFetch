@@ -44,6 +44,12 @@ futures-util.workspace = true
 # The dashboard's live network (whole computer) and disk (download folder's drive) activity: counters only.
 sysinfo = { version = "0.39", default-features = false, features = ["disk", "network"] }
 
+# Shared folders (manager/home_files.rs): the link a browser wrote on a downloaded file (an extended attribute).
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+libc = "0.2"
+[target.'cfg(target_os = "macos")'.dependencies]
+plist = { version = "1", default-features = false }
+
 
 [dev-dependencies]
 # Tests pack their own stand-in programs (the shipped program only ever unpacks).
